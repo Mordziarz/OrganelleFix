@@ -54,6 +54,14 @@ genome	122000	122300	tRNA-Ser	tRNA	+
 - **`--outgroup_plastome`** (`file`, optional): Outgroup sequence for plastome phylogenetic tree building.
 - **`--outgroup_mitogenome`** (`file`, optional): Outgroup sequence for mitogenome phylogenetic tree building.
 
+Nextflow version: 24.04.4
+
+``` bash
+
+export NXF_VER=24.04.4
+```
+
+
 ``` bash
 nextflow run mordziarz/OrganelleFix -profile standard -r main -latest --samples_table samples_table.csv --ks_ka_reference_plastome "species" --ks_ka_reference_mitogenome "species" --outgroup_plastome "species" --outgroup_mitogenome "species"
 ```
