@@ -61,8 +61,8 @@ sectors_df <- data.frame(
 # Functional category classification & OGDRAW-inspired palette
 # ------------------------------------------------------------------
 get_functional_category <- function(gene_name, ftype, org) {
-  ft <- tolower(trimws(ftype))
-  g  <- tolower(gsub("[^a-zA-Z0-9]", "", gene_name))
+  ft <- if (is.null(ftype) || is.na(ftype)) "" else tolower(trimws(as.character(ftype)))
+  g  <- if (is.null(gene_name) || is.na(gene_name)) "" else tolower(gsub("[^a-zA-Z0-9]", "", as.character(gene_name)))
 
   if (ft == "rrna" || grepl("^rrn", g)) return("Ribosomal RNA")
   if (ft == "trna" || grepl("^trn", g)) return("Transfer RNA")
@@ -135,7 +135,16 @@ n_cds <- 0L; n_trna <- 0L; n_rrna <- 0L
 
 if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
   raw_bed <- tryCatch(
-    fread(bed_file, sep = "\t", header = FALSE, quote = "", fill = TRUE, showProgress = FALSE),
+    fread(
+      bed_file,
+      sep = "\t",
+      header = FALSE,
+      quote = "",
+      fill = TRUE,
+      na.strings = character(0),
+      colClasses = "character",
+      showProgress = FALSE
+    ),
     error = function(e) data.table()
   )
 
@@ -148,20 +157,36 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
       ftype  = if (ncol(raw_bed) >= 5L) tolower(trimws(as.character(raw_bed$V5))) else "gene",
       strand = if (ncol(raw_bed) >= 6L) trimws(as.character(raw_bed$V6)) else "+"
     )
-    bed_dt <- bed_dt[!is.na(start) & !is.na(end) & chr %in% sectors_df$chr & nzchar(name) & tolower(name) != "unnamed"]
-    bed_dt[!(strand %in% c("+", "-")), strand := "+"]
 
-    # Clamp coordinates strictly inside chromosome bounds
+    bed_dt[is.na(ftype) | !nzchar(ftype) | ftype == "na", ftype := "gene"]
+    bed_dt[is.na(strand) | !(strand %in% c("+", "-")), strand := "+"]
+
+    bed_dt <- bed_dt[
+      !is.na(chr) & !is.na(name) & !is.na(start) & !is.na(end) &
+      chr %in% sectors_df$chr &
+      nzchar(name) &
+      tolower(name) != "unnamed"
+    ]
+
     chr_len_map <- setNames(sectors_df$end, sectors_df$chr)
-    bed_dt[, `:=`(
-      s_tmp = pmax(0, pmin(start, end)),
-      e_tmp = pmin(chr_len_map[chr], pmax(start, end))
-    )]
-    bed_dt[, `:=`(start = s_tmp, end = e_tmp, s_tmp = NULL, e_tmp = NULL)]
-    bed_dt <- bed_dt[end > start]
+    if (nrow(bed_dt) > 0L) {
+      bed_dt[, `:=`(
+        s_tmp = pmax(0, pmin(start, end)),
+        e_tmp = pmin(chr_len_map[chr], pmax(start, end))
+      )]
+      bed_dt[, `:=`(start = s_tmp, end = e_tmp, s_tmp = NULL, e_tmp = NULL)]
+      bed_dt <- bed_dt[end > start]
+    }
 
     if (nrow(bed_dt) > 0L) {
-      bed_dt[, category := mapply(get_functional_category, name, ftype, MoreArgs = list(org = organelle))]
+      bed_dt[, category := mapply(
+        get_functional_category,
+        name,
+        ftype,
+        MoreArgs = list(org = organelle),
+        SIMPLIFY = TRUE,
+        USE.NAMES = FALSE
+      )]
       bed_dt[, color := ifelse(category %in% names(cat_palette), unname(cat_palette[category]), "#8C564B")]
 
       exonic <- bed_dt[ftype %in% c("cds", "trna", "rrna")]
@@ -181,7 +206,6 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
         n_rrna <- nrow(bed_dt[category == "Ribosomal RNA"])
       }
 
-      # Build deduplicated label table (1 label per gene locus, never duplicated per exon)
       if (nrow(genes) > 0L) {
         gene_keys <- paste(genes$chr, genes$start, genes$end, sep = "|")
         orphan_ex <- exonic[!(paste(chr, start, end, sep = "|") %in% gene_keys)]
@@ -381,23 +405,20 @@ circlize::circos.track(
     chr_i <- circlize::CELL_META$sector.index
     xlim  <- circlize::CELL_META$xlim
 
-    # Genome axis line separating + and - strands
     circlize::circos.lines(xlim, c(0, 0), col = "grey35", lwd = 0.9)
 
-    # Coordinate ticks in kb on inner border
     step_kb <- if (total_bp >= 400000) 50000 else if (total_bp >= 200000) 25000 else 10000
     at_pos  <- seq(0, xlim[2], by = step_kb)
     circlize::circos.axis(
-      h              = "bottom",
-      major.at       = at_pos,
-      labels         = paste0(round(at_pos / 1000), "k"),
-      labels.cex     = 0.48,
-      col            = "grey45",
-      labels.col     = "grey30",
+      h                 = "bottom",
+      major.at          = at_pos,
+      labels            = paste0(round(at_pos / 1000), "k"),
+      labels.cex        = 0.48,
+      col               = "grey45",
+      labels.col        = "grey30",
       major.tick.length = 0.12
     )
 
-    # Intron spans (thin lines connecting multi-exon genes)
     if (nrow(spans_df) > 0L) {
       sp_chr <- spans_df[spans_df$chr == chr_i, , drop = FALSE]
       if (nrow(sp_chr) > 0L) {
@@ -406,7 +427,6 @@ circlize::circos.track(
       }
     }
 
-    # Exon / gene rectangles
     if (nrow(exons_df) > 0L) {
       ex_chr <- exons_df[exons_df$chr == chr_i, , drop = FALSE]
       if (nrow(ex_chr) > 0L) {
@@ -467,7 +487,6 @@ if (!is.null(ir_df) && nrow(ir_df) > 0L) {
       if (nrow(sub) > 0L) {
         r_cols <- ifelse(sub$region %in% names(ir_cols), unname(ir_cols[sub$region]), "#999999")
         circlize::circos.rect(sub$start, 0.1, sub$end, 0.9, col = r_cols, border = "white", lwd = 0.6)
-        # Label each region arc (use largest piece if LSC/SSC wraps around 0)
         for (rg in unique(sub$region)) {
           rsub <- sub[sub$region == rg, , drop = FALSE]
           rsub$len <- rsub$end - rsub$start
@@ -523,7 +542,7 @@ text(0, -0.13, labels = sprintf("%d CDS | %d tRNA | %d rRNA", n_cds, n_trna, n_r
 
 circlize::circos.clear()
 
-# Panel 2: Clean side legend (only categories present in this genome)
+# Panel 2: Clean side legend
 par(mar = c(0.5, 0.1, 0.5, 0.5))
 plot.new()
 
@@ -531,14 +550,14 @@ present_cats <- if (nrow(exons_dt) > 0L) intersect(names(cat_palette), unique(ex
 if (length(present_cats) > 0L) {
   legend(
     "topleft",
-    inset  = c(0.0, 0.06),
-    title  = "Functional Categories",
+    inset     = c(0.0, 0.06),
+    title     = "Functional Categories",
     title.adj = 0,
-    legend = present_cats,
-    fill   = unname(cat_palette[present_cats]),
-    border = NA,
-    bty    = "n",
-    cex    = 0.80,
+    legend    = present_cats,
+    fill      = unname(cat_palette[present_cats]),
+    border    = NA,
+    bty       = "n",
+    cex       = 0.80,
     y.intersp = 1.05
   )
 }
