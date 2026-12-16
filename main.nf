@@ -11,7 +11,6 @@ include { TRANSGENOMES }   from './modules/transgenomes'
 include { SSR_ANALYSIS; SSR_SUMMARY } from './modules/ssr_analysis'
 include { REPEATS_ANALYSIS; REPEATS_SUMMARY } from './modules/repeats_analysis'
 include { KAKS_ANALYSIS } from './modules/kaks_analysis'
-include { RNA_EDITING }   from './modules/rna_editing'
 include { PHYLOGENY }     from './modules/phylogeny'
 
 workflow {
