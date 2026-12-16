@@ -93,7 +93,6 @@ workflow {
     REPEATS_SUMMARY(REPEATS_ANALYSIS.out.sample_csv.collect())
 
     KAKS_ANALYSIS(ch_plastome_kaks.mix(ch_mitogenome_kaks))
-    RNA_EDITING(PREPARE_GENOME.out.genome_data)
     
     PHYLOGENY(ch_plastome_kaks.mix(ch_mitogenome_kaks))
 }
