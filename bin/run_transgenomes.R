@@ -91,11 +91,15 @@ prepare_bed_df <- function(bed_path) {
   ftype <- ftype[keep]
 
   if (any(ftype == "gene")) {
-    is_gene <- ftype == "gene"
-    chrom <- chrom[is_gene]
-    s_val <- s_val[is_gene]
-    e_val <- e_val[is_gene]
-    name  <- name[is_gene]
+    is_gene      <- ftype == "gene"
+    gene_keys    <- paste(chrom[is_gene], s_val[is_gene], e_val[is_gene], sep = "|")
+    is_orphan_nc <- (ftype %in% c("rrna", "trna")) &
+      !(paste(chrom, s_val, e_val, sep = "|") %in% gene_keys)
+    keep_feat <- is_gene | is_orphan_nc
+    chrom <- chrom[keep_feat]
+    s_val <- s_val[keep_feat]
+    e_val <- e_val[keep_feat]
+    name  <- name[keep_feat]
   }
 
   valid_len <- e_val > s_val
@@ -165,7 +169,6 @@ if (nrow(transfers_df) == 0) {
 circ_width  <- max(plot_width, 10)
 circ_height <- max(plot_height, 8)
 
-# Plot 1: circlize base plot
 open_plot_device("transfers_plot1", plot_format, circ_width, circ_height, plot_dpi)
 circlize::circos.clear()
 plot_transfers(
@@ -179,7 +182,6 @@ plot_transfers(
 circlize::circos.clear()
 dev.off()
 
-# Plot 2: ggplot2 synteny-style transfer plot
 p2 <- plot_transfers2(
   transfer_function_out = transfer_function_out,
   normalization         = TRUE,

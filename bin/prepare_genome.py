@@ -17,6 +17,22 @@ def sanitize_name(name):
     return cleaned if cleaned else "unnamed"
 
 
+def product_to_ncrna_name(product_str, feat_type):
+    if not product_str:
+        return None
+    p = str(product_str).strip()
+    if feat_type == "rRNA":
+        m = re.search(r"(\d+(?:\.\d+)?)\s*S", p, re.IGNORECASE)
+        if m:
+            return f"rrn{m.group(1)}"
+        clean = sanitize_name(p)
+        return clean if re.search(r"(^rrn|rRNA)", clean, re.IGNORECASE) else f"rRNA_{clean}"
+    if feat_type == "tRNA":
+        clean = sanitize_name(p)
+        return clean if re.search(r"(^trn|tRNA)", clean, re.IGNORECASE) else f"tRNA_{clean}"
+    return None
+
+
 def clean_gene_name(name):
     if not name or name == "unnamed" or str(name).startswith("unnamed_"):
         return "unnamed"
@@ -99,13 +115,39 @@ def main():
 
         for record in records:
             chrom = record.id
+
+            locus_to_ncrna = {}
+            coord_to_ncrna = {}
+            for feat in record.features:
+                if feat.type in ("rRNA", "tRNA") and "gene" not in feat.qualifiers:
+                    ltag = feat.qualifiers.get("locus_tag", [None])[0]
+                    prod = feat.qualifiers.get("product", [None])[0]
+                    nc_name = product_to_ncrna_name(prod, feat.type)
+                    if nc_name:
+                        if ltag:
+                            locus_to_ncrna[ltag] = nc_name
+                        coord_to_ncrna[(int(feat.location.start), int(feat.location.end))] = nc_name
+
             for feat in record.features:
                 if feat.type not in ("gene", "CDS", "tRNA", "rRNA"):
                     continue
                 if "pseudo" in feat.qualifiers or "pseudogene" in feat.qualifiers:
                     continue
 
-                raw_name = feat.qualifiers.get("gene", feat.qualifiers.get("locus_tag", ["unnamed"]))[0]
+                if "gene" in feat.qualifiers:
+                    raw_name = feat.qualifiers["gene"][0]
+                else:
+                    ltag = feat.qualifiers.get("locus_tag", [None])[0]
+                    prod = feat.qualifiers.get("product", [None])[0]
+                    ckey = (int(feat.location.start), int(feat.location.end))
+                    raw_name = (
+                        locus_to_ncrna.get(ltag)
+                        or coord_to_ncrna.get(ckey)
+                        or product_to_ncrna_name(prod, feat.type)
+                        or ltag
+                        or "unnamed"
+                    )
+
                 safe_name = sanitize_name(raw_name)
                 parts = list(feat.location.parts) if hasattr(feat.location, "parts") else [feat.location]
 
