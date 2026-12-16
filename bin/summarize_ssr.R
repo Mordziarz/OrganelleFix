@@ -22,6 +22,7 @@ if (!file.exists(utils_path)) {
 source(utils_path)
 
 organelle     <- parse_arg("--organelle", "organelle")
+target_org    <- tolower(trimws(organelle))
 samples_table <- parse_arg("--samples-table", "")
 plot_colors   <- parse_arg("--plot-colors", "")
 plot_format   <- parse_arg("--plot-format", "pdf")
@@ -37,7 +38,7 @@ if (nzchar(samples_table) && file.exists(samples_table)) {
     st[, organelle := tolower(trimws(as.character(organelle)))]
     if (!("comparison_group" %in% names(st))) st[, comparison_group := "Unassigned"]
     st[is.na(comparison_group) | !nzchar(trimws(comparison_group)), comparison_group := "Unassigned"]
-    st_sub <- st[organelle == tolower(organelle)]
+    st_sub <- st[organelle == target_org]
     if (nrow(st_sub) > 0L) {
       group_map <- setNames(trimws(as.character(st_sub$comparison_group)), st_sub$sample_id)
     }
@@ -88,14 +89,13 @@ per_sample_dt <- if (length(sample_counts) > 0L) rbindlist(sample_counts) else d
 fwrite(full_ssr_table, paste0(organelle, "_ssr_summary.csv"), sep = ",")
 fwrite(per_sample_dt,  paste0(organelle, "_ssr_counts_per_sample.tsv"), sep = "\t")
 
-# Group comparison statistics (if >= 2 defined comparison groups)
 valid_groups <- unique(per_sample_dt$Comparison_Group[per_sample_dt$Comparison_Group != "Unassigned"])
 if (length(valid_groups) >= 2L && nrow(per_sample_dt) >= 4L) {
   stat_dt <- per_sample_dt[Comparison_Group %in% valid_groups]
   grp_summary <- stat_dt[, .(
-    n_samples = .N,
-    mean_ssrs = round(mean(Total_SSRs), 2),
-    sd_ssrs   = round(sd(Total_SSRs), 2),
+    n_samples   = .N,
+    mean_ssrs   = round(mean(Total_SSRs), 2),
+    sd_ssrs     = round(sd(Total_SSRs), 2),
     median_ssrs = median(Total_SSRs)
   ), by = Comparison_Group]
 
@@ -110,9 +110,9 @@ if (length(valid_groups) >= 2L && nrow(per_sample_dt) >= 4L) {
   }, error = function(e) list(method = "NA", statistic = NA_real_, p_value = NA_real_))
 
   grp_summary[, `:=`(
-    test_method = test_res$method,
+    test_method    = test_res$method,
     test_statistic = round(as.numeric(test_res$statistic), 4),
-    p_value = signif(as.numeric(test_res$p_value), 4)
+    p_value        = signif(as.numeric(test_res$p_value), 4)
   )]
   fwrite(grp_summary, paste0(organelle, "_ssr_group_stats.tsv"), sep = "\t")
 }
@@ -125,7 +125,7 @@ default_ssr_colors <- c(
   "Penta" = "#FF7F00",
   "Hexa"  = "#E6AB02"
 )
-ssr_colors <- load_module_colors(plot_colors, "ssr", default_ssr_colors)
+ssr_colors   <- load_module_colors(plot_colors, "ssr", default_ssr_colors)
 class_levels <- names(default_ssr_colors)
 
 use_facets <- length(valid_groups) >= 2L

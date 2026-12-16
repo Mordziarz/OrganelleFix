@@ -22,6 +22,7 @@ if (!file.exists(utils_path)) {
 source(utils_path)
 
 organelle     <- parse_arg("--organelle", "organelle")
+target_org    <- tolower(trimws(organelle))
 samples_table <- parse_arg("--samples-table", "")
 plot_colors   <- parse_arg("--plot-colors", "")
 plot_format   <- parse_arg("--plot-format", "pdf")
@@ -37,7 +38,7 @@ if (nzchar(samples_table) && file.exists(samples_table)) {
     st[, organelle := tolower(trimws(as.character(organelle)))]
     if (!("comparison_group" %in% names(st))) st[, comparison_group := "Unassigned"]
     st[is.na(comparison_group) | !nzchar(trimws(comparison_group)), comparison_group := "Unassigned"]
-    st_sub <- st[organelle == tolower(organelle)]
+    st_sub <- st[organelle == target_org]
     if (nrow(st_sub) > 0L) {
       group_map <- setNames(trimws(as.character(st_sub$comparison_group)), st_sub$sample_id)
     }
@@ -65,7 +66,12 @@ for (f in csv_files) {
   )
 
   if (nrow(dt_temp) > 0L) {
-    dt_temp[, `:=`(Species = s_name, Organelle = organelle, Comparison_Group = grp)]
+    dt_temp[, `:=`(
+      Species          = s_name,
+      Organelle        = organelle,
+      Comparison_Group = grp,
+      Size_Class       = fifelse(as.numeric(Length) >= 1000, "Large (>=1 kb)", "Dispersed (<1 kb)")
+    )]
     dt_list[[f]] <- dt_temp
   }
 }
@@ -77,7 +83,8 @@ full_repeats_table <- if (length(dt_list) > 0L) {
     Sequence = character(), Type = character(), Orientation = character(),
     Start1 = numeric(), End1 = numeric(), Start2 = numeric(), End2 = numeric(),
     Length = numeric(), Identity = numeric(), Context1 = character(), Context2 = character(),
-    Species = character(), Organelle = character(), Comparison_Group = character()
+    Species = character(), Organelle = character(), Comparison_Group = character(),
+    Size_Class = character()
   )
 }
 
@@ -92,9 +99,9 @@ valid_groups <- unique(per_sample_dt$Comparison_Group[per_sample_dt$Comparison_G
 if (length(valid_groups) >= 2L && nrow(per_sample_dt) >= 4L) {
   stat_dt <- per_sample_dt[Comparison_Group %in% valid_groups]
   grp_summary <- stat_dt[, .(
-    n_samples = .N,
-    mean_repeats = round(mean(Total_Repeats), 2),
-    sd_repeats   = round(sd(Total_Repeats), 2),
+    n_samples      = .N,
+    mean_repeats   = round(mean(Total_Repeats), 2),
+    sd_repeats     = round(sd(Total_Repeats), 2),
     median_repeats = median(Total_Repeats)
   ), by = Comparison_Group]
 
@@ -109,9 +116,9 @@ if (length(valid_groups) >= 2L && nrow(per_sample_dt) >= 4L) {
   }, error = function(e) list(method = "NA", statistic = NA_real_, p_value = NA_real_))
 
   grp_summary[, `:=`(
-    test_method = test_res$method,
+    test_method    = test_res$method,
     test_statistic = round(as.numeric(test_res$statistic), 4),
-    p_value = signif(as.numeric(test_res$p_value), 4)
+    p_value        = signif(as.numeric(test_res$p_value), 4)
   )]
   fwrite(grp_summary, paste0(organelle, "_repeats_group_stats.tsv"), sep = "\t")
 }
@@ -139,13 +146,22 @@ if (nrow(full_repeats_table) > 0L) {
     theme_bw(base_size = 11) +
     theme(axis.text.y = element_text(face = "italic"), legend.position = "right")
 
+  use_log <- max(full_repeats_table$Length, na.rm = TRUE) >= 1000
   p2 <- ggplot(full_repeats_table, aes(x = Species, y = Length, color = Type)) +
     geom_jitter(width = 0.2, size = 2.2, alpha = 0.8) +
     coord_flip() +
     scale_color_manual("Repeat Type", values = repeat_colors, drop = FALSE) +
-    labs(title = "", x = "Sample", y = "Length (bp)") +
+    labs(
+      title = "",
+      x = "Sample",
+      y = if (use_log) "Length (bp, log10 scale)" else "Length (bp)"
+    ) +
     theme_bw(base_size = 11) +
     theme(axis.text.y = element_text(face = "italic"), legend.position = "right")
+
+  if (use_log) {
+    p2 <- p2 + scale_y_log10()
+  }
 
   if (use_facets) {
     p1 <- p1 + facet_grid(Comparison_Group ~ ., scales = "free_y", space = "free_y")

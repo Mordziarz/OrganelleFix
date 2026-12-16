@@ -59,7 +59,7 @@ analyze_ssr_fast <- function(fasta_path, min_reps) {
 
     raw_id   <- sub("^>", "", lines[start_idx])
     seq_id   <- strsplit(trimws(raw_id), "\\s+")[[1L]][1L]
-    full_seq <- toupper(paste(lines[(start_idx + 1L):end_idx], collapse = ""))
+    full_seq <- toupper(gsub("\\s+", "", paste(lines[(start_idx + 1L):end_idx], collapse = "")))
     n        <- nchar(full_seq)
     if (n == 0L) next
 
@@ -153,11 +153,12 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
     gff_genes <- data.table(
       ID    = as.character(bed_dt$V1),
       Name  = as.character(bed_dt$V4),
+      Type  = if (ncol(bed_dt) >= 5L) as.character(bed_dt$V5) else "gene",
       start = suppressWarnings(as.numeric(bed_dt$V2)) + 1,
       end   = suppressWarnings(as.numeric(bed_dt$V3))
     )[!is.na(start) & !is.na(end)]
   } else {
-    gff_genes <- data.table(ID = character(), Name = character(), start = numeric(), end = numeric())
+    gff_genes <- data.table(ID = character(), Name = character(), Type = character(), start = numeric(), end = numeric())
   }
 
   get_gene_context <- function(start_pos, end_pos, seq_ids, gff_subset) {
@@ -170,16 +171,28 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
       chr_genes <- gff_subset[ID == as.character(seq_ids[i])]
       if (nrow(chr_genes) == 0L) chr_genes <- gff_subset
 
-      overlapped <- chr_genes[start <= e & end >= s]
-      if (nrow(overlapped) > 0L) {
-        res[i] <- paste(unique(overlapped$Name), collapse = ", ")
-      } else {
-        left_genes  <- chr_genes[end < s]
-        right_genes <- chr_genes[start > e]
-        left_name   <- if (nrow(left_genes) > 0L) left_genes[which.max(end)]$Name else "Start"
-        right_name  <- if (nrow(right_genes) > 0L) right_genes[which.min(start)]$Name else "End"
-        res[i] <- paste0("Intergenic (", left_name, " - ", right_name, ")")
+      exonic_dt <- chr_genes[tolower(Type) %in% c("cds", "trna", "rrna")]
+      gene_dt   <- chr_genes[tolower(Type) == "gene"]
+      flank_dt  <- if (nrow(gene_dt) > 0L) gene_dt else chr_genes
+
+      ov_ex <- if (nrow(exonic_dt) > 0L) exonic_dt[start <= e & end >= s] else exonic_dt
+      if (nrow(ov_ex) > 0L) {
+        res[i] <- paste(unique(paste0(ov_ex$Name, " (", ov_ex$Type, ")")), collapse = ", ")
+        next
       }
+
+      ov_gn <- if (nrow(gene_dt) > 0L) gene_dt[start <= e & end >= s] else chr_genes[start <= e & end >= s]
+      if (nrow(ov_gn) > 0L) {
+        lbl <- if (nrow(exonic_dt) > 0L) paste0(ov_gn$Name, " (Intron)") else ov_gn$Name
+        res[i] <- paste(unique(lbl), collapse = ", ")
+        next
+      }
+
+      left_genes  <- flank_dt[end < s]
+      right_genes <- flank_dt[start > e]
+      left_name   <- if (nrow(left_genes) > 0L) left_genes[which.max(end)]$Name else "Start"
+      right_name  <- if (nrow(right_genes) > 0L) right_genes[which.min(start)]$Name else "End"
+      res[i] <- paste0("Intergenic (", left_name, " - ", right_name, ")")
     }
     res
   }

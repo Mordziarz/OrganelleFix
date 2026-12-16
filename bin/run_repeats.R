@@ -53,37 +53,61 @@ if (!nzchar(blastn_path)) {
   stop("Error: blastn was not found in PATH.", call. = FALSE)
 }
 
-deduplicate_repeat_pairs <- function(dt) {
-  if (nrow(dt) == 0L) return(dt)
-  dt <- copy(dt)
+is_low_complexity <- function(seqs) {
+  vapply(seqs, function(s) {
+    n <- nchar(s)
+    if (n == 0L) return(TRUE)
+    acgt   <- gsub("[^ACGT]", "", s)
+    n_acgt <- nchar(acgt)
+    if (n_acgt == 0L || (n_acgt / n) < 0.90) return(TRUE)
 
-  locus1_first <- (dt$Start1 < dt$Start2) | (dt$Start1 == dt$Start2 & dt$End1 <= dt$End2)
-  dt[, `:=`(
-    PairStart1 = ifelse(locus1_first, Start1, Start2),
-    PairEnd1   = ifelse(locus1_first, End1, End2),
-    PairStart2 = ifelse(locus1_first, Start2, Start1),
-    PairEnd2   = ifelse(locus1_first, End2, End1)
-  )]
-  dt[, PairKey := paste(Sequence, Type, PairStart1, PairEnd1, PairStart2, PairEnd2, sep = "|")]
-  setorder(dt, PairKey, -BitScore, -Length, -Identity, Evalue)
-  dt <- unique(dt, by = "PairKey")
-  dt[, c("PairStart1", "PairEnd1", "PairStart2", "PairEnd2", "PairKey") := NULL]
-  dt[]
+    chars  <- strsplit(acgt, "", fixed = TRUE)[[1L]]
+    counts <- tabulate(match(chars, c("A", "C", "G", "T")), nbins = 4L)
+    if (max(counts) / n_acgt > 0.80) return(TRUE)
+
+    stripped <- gsub("([ACGT]{1,3})\\1{3,}", "", acgt, perl = TRUE)
+    if ((n_acgt - nchar(stripped)) / n_acgt >= 0.70) return(TRUE)
+
+    FALSE
+  }, logical(1L), USE.NAMES = FALSE)
 }
 
-merge_blast_hsps <- function(dt, max_gap = 50) {
+canonicalize_arms <- function(dt) {
   if (nrow(dt) == 0L) return(dt)
-  dt <- copy(dt)
-  setorder(dt, Type, Sequence, Start1, Start2)
+  swap <- (dt$Start1 > dt$Start2) | (dt$Start1 == dt$Start2 & dt$End1 > dt$End2)
+  if (any(swap)) {
+    tmp_s <- dt$Start1[swap]
+    tmp_e <- dt$End1[swap]
+    dt[swap, `:=`(
+      Start1 = Start2,
+      End1   = End2,
+      Start2 = tmp_s,
+      End2   = tmp_e
+    )]
+  }
+  dt
+}
 
-  res_list <- list()
+merge_blast_hsps <- function(dt, max_gap = 50, min_identity = 90, min_spacer = 20) {
+  if (nrow(dt) == 0L || max_gap <= 0) return(dt)
+  dt <- copy(dt)
+  dt[, IdentMatches := round((as.numeric(Identity) / 100) * as.numeric(Length))]
+
+  res_list   <- list()
   result_idx <- 0L
+  max_indel_diff <- min(max_gap, 15)
 
   for (tp in unique(dt$Type)) {
     sub_dt <- dt[Type == tp]
+    is_direct <- tp %in% c("Forward", "Complement")
+
     for (seq_id in unique(sub_dt$Sequence)) {
       pair_dt <- sub_dt[Sequence == seq_id]
-      setorder(pair_dt, Start1, Start2)
+      if (is_direct) {
+        setorder(pair_dt, Start1, Start2, -BitScore)
+      } else {
+        setorder(pair_dt, Start1, -Start2, -BitScore)
+      }
 
       merged_rows <- list()
       curr <- pair_dt[1L]
@@ -91,8 +115,9 @@ merge_blast_hsps <- function(dt, max_gap = 50) {
       if (nrow(pair_dt) > 1L) {
         for (i in 2:nrow(pair_dt)) {
           nxt <- pair_dt[i]
+
           gap1 <- nxt$Start1 - curr$End1 - 1
-          gap2 <- if (tp %in% c("Forward", "Complement")) {
+          gap2 <- if (is_direct) {
             nxt$Start2 - curr$End2 - 1
           } else {
             curr$Start2 - nxt$End2 - 1
@@ -101,27 +126,41 @@ merge_blast_hsps <- function(dt, max_gap = 50) {
           compatible <- (
             gap1 >= 0 && gap2 >= 0 &&
               gap1 <= max_gap && gap2 <= max_gap &&
-              abs(gap1 - gap2) <= max_gap
+              abs(gap1 - gap2) <= max_indel_diff
           )
 
+          merged <- FALSE
           if (compatible) {
-            old_length <- as.numeric(curr$Length)
-            next_length <- as.numeric(nxt$Length)
-            combined_length <- old_length + next_length
-            if (combined_length > 0) {
-              curr$Identity <- (as.numeric(curr$Identity) * old_length +
-                                  as.numeric(nxt$Identity) * next_length) / combined_length
+            new_s1 <- min(curr$Start1, nxt$Start1)
+            new_e1 <- max(curr$End1, nxt$End1)
+            new_s2 <- min(curr$Start2, nxt$Start2)
+            new_e2 <- max(curr$End2, nxt$End2)
+
+            if (new_e1 < new_s2 && (new_s2 - new_e1 - 1) >= min_spacer) {
+              span1    <- new_e1 - new_s1 + 1
+              span2    <- new_e2 - new_s2 + 1
+              new_len  <- max(span1, span2)
+              new_id_m <- as.numeric(curr$IdentMatches) + as.numeric(nxt$IdentMatches)
+              new_id   <- (new_id_m / new_len) * 100
+
+              if (new_id >= min_identity) {
+                curr$Start1       <- new_s1
+                curr$End1         <- new_e1
+                curr$Start2       <- new_s2
+                curr$End2         <- new_e2
+                curr$Length       <- new_len
+                curr$Identity     <- new_id
+                curr$IdentMatches <- new_id_m
+                curr$Mismatches   <- as.numeric(curr$Mismatches) + as.numeric(nxt$Mismatches)
+                curr$GapOpens     <- as.numeric(curr$GapOpens) + as.numeric(nxt$GapOpens) + 1
+                curr$BitScore     <- as.numeric(curr$BitScore) + as.numeric(nxt$BitScore)
+                curr$Evalue       <- min(as.numeric(curr$Evalue), as.numeric(nxt$Evalue))
+                merged <- TRUE
+              }
             }
-            curr$Length     <- combined_length
-            curr$Mismatches <- as.numeric(curr$Mismatches) + as.numeric(nxt$Mismatches)
-            curr$GapOpens   <- as.numeric(curr$GapOpens) + as.numeric(nxt$GapOpens)
-            curr$BitScore   <- as.numeric(curr$BitScore) + as.numeric(nxt$BitScore)
-            curr$Evalue     <- min(as.numeric(curr$Evalue), as.numeric(nxt$Evalue))
-            curr$Start1     <- min(curr$Start1, nxt$Start1)
-            curr$End1       <- max(curr$End1, nxt$End1)
-            curr$Start2     <- min(curr$Start2, nxt$Start2)
-            curr$End2       <- max(curr$End2, nxt$End2)
-          } else {
+          }
+
+          if (!merged) {
             merged_rows[[length(merged_rows) + 1L]] <- curr
             curr <- nxt
           }
@@ -135,7 +174,60 @@ merge_blast_hsps <- function(dt, max_gap = 50) {
   }
 
   if (length(res_list) == 0L) return(dt[0L])
-  rbindlist(res_list, fill = TRUE)
+  out <- rbindlist(res_list, fill = TRUE)
+  out[, IdentMatches := NULL]
+  out
+}
+
+deduplicate_repeat_pairs_overlap <- function(dt, min_overlap = 0.80) {
+  if (nrow(dt) <= 1L) return(dt)
+  dt <- copy(dt)
+  dt <- canonicalize_arms(dt)
+
+  type_prio <- c("Palindromic" = 1L, "Forward" = 2L, "Reverse" = 3L, "Complement" = 4L)
+  dt[, TypePrio := type_prio[Type]]
+  dt[is.na(TypePrio), TypePrio := 5L]
+
+  setorder(dt, -BitScore, -Length, -Identity, TypePrio, Start1, Start2)
+
+  n_rows <- nrow(dt)
+  s1 <- dt$Start1; e1 <- dt$End1
+  s2 <- dt$Start2; e2 <- dt$End2
+
+  keep_flags <- logical(n_rows)
+  kept_s1 <- numeric(0); kept_e1 <- numeric(0)
+  kept_s2 <- numeric(0); kept_e2 <- numeric(0)
+
+  for (i in seq_len(n_rows)) {
+    if (length(kept_s1) == 0L) {
+      keep_flags[i] <- TRUE
+      kept_s1 <- s1[i]; kept_e1 <- e1[i]
+      kept_s2 <- s2[i]; kept_e2 <- e2[i]
+      next
+    }
+
+    ov1 <- pmin(e1[i], kept_e1) - pmax(s1[i], kept_s1) + 1
+    ov2 <- pmin(e2[i], kept_e2) - pmax(s2[i], kept_s2) + 1
+
+    len1_min <- pmin(e1[i] - s1[i] + 1, kept_e1 - kept_s1 + 1)
+    len2_min <- pmin(e2[i] - s2[i] + 1, kept_e2 - kept_s2 + 1)
+
+    is_dup <- any(
+      ov1 > 0 & ov2 > 0 &
+        (ov1 / len1_min) >= min_overlap &
+        (ov2 / len2_min) >= min_overlap
+    )
+
+    if (!is_dup) {
+      keep_flags[i] <- TRUE
+      kept_s1 <- c(kept_s1, s1[i]); kept_e1 <- c(kept_e1, e1[i])
+      kept_s2 <- c(kept_s2, s2[i]); kept_e2 <- c(kept_e2, e2[i])
+    }
+  }
+
+  out <- dt[keep_flags]
+  out[, TypePrio := NULL]
+  out[]
 }
 
 find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
@@ -160,7 +252,8 @@ find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
     }
     names(genome_seq) <- seq_id
 
-    n <- width(genome_seq)[1L]
+    seq_str <- toupper(as.character(genome_seq[[1L]]))
+    n <- nchar(seq_str)
     if (n < min_len) next
 
     seqs <- list(
@@ -205,7 +298,8 @@ find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
       )
 
       unlink(subject_tmp)
-      if (status != 0L || !file.exists(blast_out) || is.na(file.info(blast_out)$size) || file.info(blast_out)$size == 0) {
+      if (status != 0L || !file.exists(blast_out) ||
+          is.na(file.info(blast_out)$size) || file.info(blast_out)$size == 0) {
         unlink(blast_out)
         next
       }
@@ -229,8 +323,8 @@ find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
       dt <- dt[!(Start1 == Start2 & End1 == End2)]
       if (nrow(dt) == 0L) next
 
-      dt[, Gap := fifelse(End1 < Start2, Start2 - End1 - 1,
-                          fifelse(End2 < Start1, Start1 - End2 - 1, -1))]
+      dt <- canonicalize_arms(dt)
+      dt[, Gap := Start2 - End1 - 1]
       dt <- dt[Gap >= min_spacer]
       if (nrow(dt) == 0L) next
 
@@ -242,22 +336,52 @@ find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
     if (length(type_results) == 0L) next
 
     seq_dt <- rbindlist(type_results, fill = TRUE)
-    seq_dt <- merge_blast_hsps(seq_dt, max_gap = max_gap)
+    n_raw  <- nrow(seq_dt)
+
+    # 1. Strict span-validated HSP merging
+    seq_dt <- merge_blast_hsps(
+      seq_dt,
+      max_gap      = max_gap,
+      min_identity = min_identity,
+      min_spacer   = min_spacer
+    )
     if (nrow(seq_dt) == 0L) next
 
-    seq_dt[, Gap := fifelse(End1 < Start2, Start2 - End1 - 1,
-                            fifelse(End2 < Start1, Start1 - End2 - 1, -1))]
-    seq_dt <- seq_dt[Gap >= min_spacer]
+    seq_dt <- canonicalize_arms(seq_dt)
+    seq_dt[, Gap := Start2 - End1 - 1]
+    seq_dt <- seq_dt[Gap >= min_spacer & Length >= min_len & Identity >= min_identity]
     if (nrow(seq_dt) == 0L) next
 
-    seq_dt <- deduplicate_repeat_pairs(seq_dt)
+    # 2. Sequence-level low-complexity / SSR / N-stretch filter
+    n_pre_lc <- nrow(seq_dt)
+    arm1_seq <- substr(seq_str, seq_dt$Start1, seq_dt$End1)
+    arm2_seq <- substr(seq_str, seq_dt$Start2, seq_dt$End2)
+    lc_mask  <- is_low_complexity(arm1_seq) | is_low_complexity(arm2_seq)
+    seq_dt   <- seq_dt[!lc_mask]
+    n_lc_drop <- n_pre_lc - nrow(seq_dt)
+    if (nrow(seq_dt) == 0L) {
+      cat(sprintf("[REPEATS] %s: %d raw hits -> all filtered as low-complexity/SSR.\n", seq_id, n_raw))
+      next
+    }
+
+    # 3. Overlap-based cross-type & nested deduplication (>=80% overlap on both arms)
+    n_pre_dedup <- nrow(seq_dt)
+    seq_dt      <- deduplicate_repeat_pairs_overlap(seq_dt, min_overlap = 0.80)
+    n_dup_drop  <- n_pre_dedup - nrow(seq_dt)
+
+    cat(sprintf(
+      "[REPEATS] %s: %d raw -> %d after merge -> -%d low-complexity/SSR -> -%d overlapping/cross-type dup -> %d final.\n",
+      seq_id, n_raw, n_pre_lc, n_lc_drop, n_dup_drop, nrow(seq_dt)
+    ))
+
     seq_dt[, Orientation := fifelse(Type %in% c("Forward", "Complement"), "Direct", "Inverted")]
 
     all_seq_results[[seq_idx]] <- seq_dt[, .(
       Sequence, Type, Orientation,
       Start1, End1, Start2, End2,
-      Length, Identity = round(Identity, 3), Mismatches, GapOpens,
-      Gap, Evalue, BitScore
+      Length   = as.integer(round(Length)),
+      Identity = round(Identity, 3),
+      Mismatches, GapOpens, Gap, Evalue, BitScore
     )]
   }
 
@@ -286,32 +410,45 @@ if (nrow(repeats_dt) > 0L && !is.null(gff_file) && file.exists(gff_file) && file
     gff_genes <- data.table(
       ID    = as.character(bed_dt$V1),
       Name  = as.character(bed_dt$V4),
+      Type  = if (ncol(bed_dt) >= 5L) as.character(bed_dt$V5) else "gene",
       start = suppressWarnings(as.numeric(bed_dt$V2)) + 1,
       end   = suppressWarnings(as.numeric(bed_dt$V3))
     )[!is.na(start) & !is.na(end)]
   } else {
-    gff_genes <- data.table(ID = character(), Name = character(), start = numeric(), end = numeric())
+    gff_genes <- data.table(ID = character(), Name = character(), Type = character(), start = numeric(), end = numeric())
   }
 
   get_gene_context <- function(start_pos, end_pos, gff_subset) {
     res <- character(length(start_pos))
     if (nrow(gff_subset) == 0L) return(rep("Not Provided", length(start_pos)))
 
+    exonic_dt <- gff_subset[tolower(Type) %in% c("cds", "trna", "rrna")]
+    gene_dt   <- gff_subset[tolower(Type) == "gene"]
+    flank_dt  <- if (nrow(gene_dt) > 0L) gene_dt else gff_subset
+
     for (i in seq_along(start_pos)) {
       s <- min(start_pos[i], end_pos[i])
       e <- max(start_pos[i], end_pos[i])
       if (is.na(s) || is.na(e)) { res[i] <- NA_character_; next }
 
-      overlapped <- gff_subset[start <= e & end >= s]
-      if (nrow(overlapped) > 0L) {
-        res[i] <- paste(unique(overlapped$Name), collapse = ", ")
-      } else {
-        left_genes  <- gff_subset[end < s]
-        right_genes <- gff_subset[start > e]
-        left_name   <- if (nrow(left_genes) > 0L) left_genes[which.max(end)]$Name else "Start"
-        right_name  <- if (nrow(right_genes) > 0L) right_genes[which.min(start)]$Name else "End"
-        res[i] <- paste0("Intergenic (", left_name, " - ", right_name, ")")
+      ov_ex <- if (nrow(exonic_dt) > 0L) exonic_dt[start <= e & end >= s] else exonic_dt
+      if (nrow(ov_ex) > 0L) {
+        res[i] <- paste(unique(paste0(ov_ex$Name, " (", ov_ex$Type, ")")), collapse = ", ")
+        next
       }
+
+      ov_gn <- if (nrow(gene_dt) > 0L) gene_dt[start <= e & end >= s] else gff_subset[start <= e & end >= s]
+      if (nrow(ov_gn) > 0L) {
+        lbl <- if (nrow(exonic_dt) > 0L) paste0(ov_gn$Name, " (Intron)") else ov_gn$Name
+        res[i] <- paste(unique(lbl), collapse = ", ")
+        next
+      }
+
+      left_genes  <- flank_dt[end < s]
+      right_genes <- flank_dt[start > e]
+      left_name   <- if (nrow(left_genes) > 0L) left_genes[which.max(end)]$Name else "Start"
+      right_name  <- if (nrow(right_genes) > 0L) right_genes[which.min(start)]$Name else "End"
+      res[i] <- paste0("Intergenic (", left_name, " - ", right_name, ")")
     }
     res
   }
@@ -329,7 +466,7 @@ if (nrow(repeats_dt) > 0L && !is.null(gff_file) && file.exists(gff_file) && file
   repeats_dt <- data.table(
     Sequence = character(), Type = character(), Orientation = character(),
     Start1 = numeric(), End1 = numeric(), Start2 = numeric(), End2 = numeric(),
-    Length = numeric(), Identity = numeric(), Mismatches = numeric(), GapOpens = numeric(),
+    Length = integer(), Identity = numeric(), Mismatches = numeric(), GapOpens = numeric(),
     Gap = numeric(), Evalue = numeric(), BitScore = numeric(),
     Context1 = character(), Context2 = character()
   )
