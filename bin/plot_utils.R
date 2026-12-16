@@ -48,3 +48,22 @@ save_custom_plot <- function(plot_obj, prefix, fmt = "pdf", width = 10, height =
   invisible(out_file)
 }
 
+open_plot_device <- function(prefix, fmt = "pdf", width = 10, height = 6, dpi = 300) {
+  fmt <- tolower(trimws(fmt))
+  if (!(fmt %in% c("pdf", "png", "svg"))) {
+    warning(sprintf("Unsupported plot_format '%s', falling back to 'pdf'.", fmt))
+    fmt <- "pdf"
+  }
+
+  out_file <- paste0(prefix, ".", fmt)
+  if (fmt == "pdf") {
+    grDevices::pdf(out_file, width = width, height = height)
+  } else if (fmt == "png") {
+    grDevices::png(out_file, width = width, height = height, units = "in", res = dpi)
+  } else if (fmt == "svg") {
+    grDevices::svg(out_file, width = width, height = height)
+  }
+  invisible(out_file)
+}
+
+
