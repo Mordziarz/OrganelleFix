@@ -16,10 +16,13 @@ parse_arg <- function(flag, default = NULL) {
 }
 
 script_arg <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-if (length(script_arg) > 0) {
-  utils_path <- file.path(dirname(sub("^--file=", "", script_arg[1])), "plot_utils.R")
-  if (file.exists(utils_path)) source(utils_path)
+script_dir <- if (length(script_arg) > 0) dirname(sub("^--file=", "", script_arg[1])) else "."
+utils_path <- file.path(script_dir, "plot_utils.R")
+if (!file.exists(utils_path)) {
+  stop("Missing helper script: ", utils_path, call. = FALSE)
 }
+source(utils_path)
+
 
 organelle      <- parse_arg("--organelle", "organelle")
 length_dev_pct <- as.numeric(parse_arg("--length-dev-pct", "20"))
@@ -92,20 +95,23 @@ if (nrow(cds_dt) > 0L && n_samples >= 2L) {
     if (nrow(pair_outliers) > 0L) {
       for (g in pair_outliers$gene) {
         sub_g <- cds_dt[gene == g]
-        comp_issues[[length(comp_issues) + 1L]] <- data.table(
-          sample_id = paste(unique(sub_g$sample_id), collapse = ","),
-          organelle = organelle,
-          comparison_group = "Pairwise",
-          feature = g,
-          severity = "WARNING",
-          issue_type = "ortholog_length_discrepancy",
-          details = sprintf("CDS length differs by >%g%% between the 2 samples (%d vs %d bp).",
-                            length_dev_pct, as.integer(min(sub_g$length_bp)), as.integer(max(sub_g$length_bp))),
-          suggested_action = "Compare CDS boundaries between both samples."
-        )
+        for (sid in unique(sub_g$sample_id)) {
+          comp_issues[[length(comp_issues) + 1L]] <- data.table(
+            sample_id = sid,
+            organelle = organelle,
+            comparison_group = unname(sample_groups[sid]),
+            feature = g,
+            severity = "WARNING",
+            issue_type = "ortholog_length_discrepancy",
+            details = sprintf("CDS length differs by >%g%% between the 2 samples (%d vs %d bp).",
+                              length_dev_pct, as.integer(min(sub_g$length_bp)), as.integer(max(sub_g$length_bp))),
+            suggested_action = "Compare CDS boundaries between both samples."
+          )
+        }
       }
     }
   }
+
   
   if (n_samples >= 3L) {
     core_genes <- gene_stats[n_present >= ceiling(0.7 * n_samples) & n_present < n_samples, gene]
@@ -140,17 +146,22 @@ if (nrow(issue_dt) > 0L) {
   issue_dt[, sev_ord := NULL]
 }
 
-if (nrow(asm_dt) > 0L && nrow(issue_dt) > 0L) {
-  comp_counts <- issue_dt[sample_id %in% all_samples, .(
-    total_errors   = sum(severity == "ERROR"),
-    total_warnings = sum(severity == "WARNING"),
-    total_info     = sum(severity == "INFO")
-  ), by = sample_id]
-  asm_dt <- merge(asm_dt, comp_counts, by = "sample_id", all.x = TRUE)
-  asm_dt[is.na(total_errors),   total_errors   := 0L]
-  asm_dt[is.na(total_warnings), total_warnings := 0L]
-  asm_dt[is.na(total_info),     total_info     := 0L]
+if (nrow(asm_dt) > 0L) {
+  if (nrow(issue_dt) > 0L) {
+    comp_counts <- issue_dt[sample_id %in% all_samples, .(
+      total_errors   = sum(severity == "ERROR"),
+      total_warnings = sum(severity == "WARNING"),
+      total_info     = sum(severity == "INFO")
+    ), by = sample_id]
+    asm_dt <- merge(asm_dt, comp_counts, by = "sample_id", all.x = TRUE)
+    asm_dt[is.na(total_errors),   total_errors   := 0L]
+    asm_dt[is.na(total_warnings), total_warnings := 0L]
+    asm_dt[is.na(total_info),     total_info     := 0L]
+  } else {
+    asm_dt[, `:=`(total_errors = 0L, total_warnings = 0L, total_info = 0L)]
+  }
 }
+
 
 fwrite(asm_dt,   paste0(organelle, "_qc_assembly_summary.tsv"), sep = "\t")
 fwrite(issue_dt, paste0(organelle, "_curation_report.tsv"),     sep = "\t")
@@ -168,15 +179,19 @@ status_priority <- c("ERROR" = 4L, "WARNING" = 3L, "INFO" = 2L, "OK" = 1L)
 
 if (nrow(cds_dt) > 0L && n_samples > 0L) {
   if (nrow(issue_dt) > 0L) {
-    len_warn <- issue_dt[issue_type == "ortholog_length_outlier", .(sample_id, gene = feature)]
+    len_warn <- issue_dt[
+      issue_type %in% c("ortholog_length_outlier", "ortholog_length_discrepancy"),
+      .(sample_id, gene = feature)
+    ]
     if (nrow(len_warn) > 0L) {
       cds_dt[len_warn, on = .(sample_id, gene), status := fifelse(status == "ERROR", "ERROR", "WARNING")]
     }
   }
   
   cds_worst <- cds_dt[, .(
-    status = names(status_priority)[which.max(status_priority[status])]
+    status = status[which.max(status_priority[status])]
   ), by = .(sample_id, gene)]
+
   
   grid_dt <- CJ(sample_id = sort(all_samples), gene = sort(unique(cds_dt$gene)))
   grid_dt <- merge(grid_dt, cds_worst, by = c("sample_id", "gene"), all.x = TRUE)
