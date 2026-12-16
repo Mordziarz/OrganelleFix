@@ -6,14 +6,17 @@ process PHYLOGENY {
 
     input:
     tuple val(organelle), val(sample_ids), path(cds_files)
+    path plot_colors_csv
+    path samples_table_csv
 
     output:
-    path "${organelle}_supermatrix.fasta",                emit: alignment_file
-    path "${organelle}_partitions.nex",  optional: true,  emit: partitions
-    path "${organelle}_phylogeny_genes.tsv",              emit: gene_summary
-    path "*.treefile",                   optional: true,  emit: tree_file
-    path "*.iqtree",                     optional: true,  emit: report
-    path "*.log",                        optional: true,  emit: iqtree_log
+    path "${organelle}_supermatrix.fasta",                 emit: alignment_file
+    path "${organelle}_partitions.nex",   optional: true,  emit: partitions
+    path "${organelle}_phylogeny_genes.tsv",               emit: gene_summary
+    path "*.treefile",                    optional: true,  emit: tree_file
+    path "*.iqtree",                      optional: true,  emit: report
+    path "*.log",                         optional: true,  emit: iqtree_log
+    path "${organelle}_phylogeny_tree.*", optional: true,  emit: tree_plot
 
     script:
     def samples_arg  = sample_ids.collect { "\"${it}\"" }.join(' ')
@@ -33,5 +36,17 @@ process PHYLOGENY {
         --bootstrap ${params.iqtree_bootstrap} \
         --threads ${task.cpus} \
         ${outgroup_arg}
+
+    if [ -s "${organelle}_iqtree.treefile" ]; then
+        Rscript ${projectDir}/bin/plot_tree.R \
+            --tree "${organelle}_iqtree.treefile" \
+            --organelle "${organelle}" \
+            --samples-table "${samples_table_csv}" \
+            --plot-colors "${plot_colors_csv}" \
+            --plot-format "${params.plot_format}" \
+            --plot-width ${params.plot_width} \
+            --plot-height ${params.plot_height} \
+            --plot-dpi ${params.plot_dpi}
+    fi
     """
 }

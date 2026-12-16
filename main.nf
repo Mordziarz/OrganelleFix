@@ -14,6 +14,15 @@ workflow {
         error "Missing required parameter: --samples_table."
     }
 
+    def resolveInputPath = { String rawPath ->
+        def p = rawPath.trim()
+        def f = file(p)
+        if (f.exists()) return f
+        def projFile = file("${projectDir}/${p}")
+        if (projFile.exists()) return projFile
+        error "Input file not found: '${p}' (checked '${f}' and '${projFile}')."
+    }
+
     def valid_modules = ['qc', 'rscu', 'transgenomes', 'ssr', 'repeats', 'kaks', 'phylogeny']
     def selected_modules = [] as Set
 
@@ -39,25 +48,26 @@ workflow {
         if (params.run_phylogeny)    selected_modules << 'phylogeny'
     }
 
+    def samples_table_file = resolveInputPath(params.samples_table.toString())
+    def plot_colors_file   = resolveInputPath((params.plot_colors ?: "${projectDir}/assets/plot_colors.csv").toString())
+
     log.info """\
         ==============================================
         OrganelleFix v${workflow.manifest.version}
         ==============================================
-        samples_table : ${params.samples_table}
+        samples_table : ${samples_table_file}
         outdir        : ${params.outdir}
         modules       : ${selected_modules.toList().sort().join(', ')}
         plot_format   : ${params.plot_format} (${params.plot_width}x${params.plot_height}, ${params.plot_dpi} dpi)
-        plot_colors   : ${params.plot_colors}
+        plot_colors   : ${plot_colors_file}
         ==============================================
         """.stripIndent()
 
-    ch_samples_table = Channel.value(file(params.samples_table, checkIfExists: true))
-    ch_plot_colors   = Channel.value(
-        file(params.plot_colors ?: "${projectDir}/assets/plot_colors.csv", checkIfExists: true)
-    )
+    ch_samples_table = Channel.value(samples_table_file)
+    ch_plot_colors   = Channel.value(plot_colors_file)
 
     input_ch = Channel
-        .fromPath(params.samples_table, checkIfExists: true)
+        .fromPath(samples_table_file, checkIfExists: true)
         .splitCsv(header: true, strip: true)
         .map { row ->
             if (!row.sample_id || !row.organelle) {
@@ -78,9 +88,9 @@ workflow {
                 group    : group
             ]
 
-            def fasta = (row.fasta_path && row.fasta_path.trim()) ? file(row.fasta_path.trim(), checkIfExists: true) : file("${launchDir}/NO_FASTA_${sample_id}_${organelle}")
-            def gbk   = (row.gbk_path   && row.gbk_path.trim())   ? file(row.gbk_path.trim(),   checkIfExists: true) : file("${launchDir}/NO_GBK_${sample_id}_${organelle}")
-            def bed   = (row.bed_path   && row.bed_path.trim())   ? file(row.bed_path.trim(),   checkIfExists: true) : file("${launchDir}/NO_BED_${sample_id}_${organelle}")
+            def fasta = (row.fasta_path && row.fasta_path.trim()) ? resolveInputPath(row.fasta_path) : file("${launchDir}/NO_FASTA_${sample_id}_${organelle}")
+            def gbk   = (row.gbk_path   && row.gbk_path.trim())   ? resolveInputPath(row.gbk_path)   : file("${launchDir}/NO_GBK_${sample_id}_${organelle}")
+            def bed   = (row.bed_path   && row.bed_path.trim())   ? resolveInputPath(row.bed_path)   : file("${launchDir}/NO_BED_${sample_id}_${organelle}")
 
             return tuple(meta, fasta, gbk, bed)
         }
@@ -179,7 +189,7 @@ workflow {
             ch_phylo_input = ch_organelle_cds
                 .filter { organelle, sample_ids, cds_files -> sample_ids.size() >= 3 }
 
-            PHYLOGENY(ch_phylo_input)
+            PHYLOGENY(ch_phylo_input, ch_plot_colors, ch_samples_table)
         }
     }
 }
