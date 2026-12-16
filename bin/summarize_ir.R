@@ -21,12 +21,13 @@ if (!file.exists(utils_path)) {
 }
 source(utils_path)
 
-samples_table <- parse_arg("--samples-table", "")
-plot_colors   <- parse_arg("--plot-colors", "")
-plot_format   <- parse_arg("--plot-format", "pdf")
-plot_width    <- as.numeric(parse_arg("--plot-width", "10"))
-plot_height   <- as.numeric(parse_arg("--plot-height", "6"))
-plot_dpi      <- as.numeric(parse_arg("--plot-dpi", "300"))
+samples_table   <- parse_arg("--samples-table", "")
+junction_window <- as.numeric(parse_arg("--junction-window", "3000"))
+plot_colors     <- parse_arg("--plot-colors", "")
+plot_format     <- parse_arg("--plot-format", "pdf")
+plot_width      <- as.numeric(parse_arg("--plot-width", "10"))
+plot_height     <- as.numeric(parse_arg("--plot-height", "6"))
+plot_dpi        <- as.numeric(parse_arg("--plot-dpi", "300"))
 
 target_org <- "plastome"
 group_map  <- character(0)
@@ -121,10 +122,9 @@ default_ir_colors <- c(
   "IRa"   = "#E15759",
   "No_IR" = "#999999"
 )
-ir_cols <- load_module_colors(plot_colors, "ir", default_ir_colors)
+ir_cols    <- load_module_colors(plot_colors, "ir", default_ir_colors)
 reg_levels <- c("LSC", "IRb", "SSC", "IRa", "No_IR")
 
-# Build long table for structure & proportion plots
 long_list <- list()
 for (i in seq_len(nrow(dt))) {
   r <- dt[i]
@@ -157,7 +157,7 @@ use_facets <- length(unique(dt$Comparison_Group[dt$Comparison_Group != "Unassign
 dyn_height <- max(plot_height, nrow(dt) * 0.45 + 1.8)
 
 # ------------------------------------------------------------------
-# 1. Quadripartite structure bar plot (bp / kb)
+# 1. Quadripartite structure bar plot (kb)
 # ------------------------------------------------------------------
 p_struct <- ggplot(long_dt, aes(x = sample_id, y = Length_kb, fill = Region)) +
   geom_col(position = position_stack(reverse = TRUE), width = 0.68, color = "white", linewidth = 0.25) +
@@ -199,167 +199,225 @@ if (use_facets) {
 save_custom_plot(p_prop, "plastome_ir_proportions", plot_format, plot_width, dyn_height, plot_dpi)
 
 # ------------------------------------------------------------------
-# 3. Comparative JLB / JSB / JSA / JLA junction schematic (IRscope-style)
+# 3. True-scale JLB / JSB / JSA / JLA junction plot (real bp scale)
 # ------------------------------------------------------------------
+jgene_files <- sort(list.files(pattern = "_ir_junction_genes\\.tsv$"))
+jg_list <- lapply(jgene_files, function(f) {
+  tryCatch(fread(f, sep = "\t", na.strings = c("NA", ""), data.table = TRUE), error = function(e) NULL)
+})
+jg_list <- Filter(function(x) !is.null(x) && nrow(x) > 0L, jg_list)
+
 if (nrow(ir_ok) > 0L) {
   n_sp <- nrow(ir_ok)
   ir_ok[, y_idx := rev(seq_len(n_sp))]
+  ir_ok[, y_label := sprintf("%s\n(LSC %.1f | IR %.1f | SSC %.1f kb)",
+                             sample_id, lsc_bp / 1000, (irb_bp + ira_bp) / 2000, ssc_bp / 1000)]
 
-  # Track schematic coordinates:
-  # LSC: 0.0 -> 2.0 | JLB = 2.0 | IRb: 2.0 -> 4.0 | JSB = 4.0
-  # SSC: 4.0 -> 6.0 | JSA = 6.0 | IRa: 6.0 -> 8.0 | JLA = 8.0 | LSC: 8.0 -> 10.0
-  bar_half <- 0.16
-  seg_list <- list()
-  lbl_list <- list()
-  reg_txt_list <- list()
+  j_meta <- data.table(
+    junction       = c("JLB", "JSB", "JSA", "JLA"),
+    left_region    = c("LSC", "IRb", "SSC", "IRa"),
+    right_region   = c("IRb", "SSC", "IRa", "LSC"),
+    junction_title = c("JLB (LSC | IRb)", "JSB (IRb | SSC)", "JSA (SSC | IRa)", "JLA (IRa | LSC)")
+  )
+  j_levels <- j_meta$junction_title
 
-  format_j_label <- function(spanning, gene, l_bp, r_bp, l_gene, l_dist, r_gene, r_dist) {
-    if (!is.na(spanning) && toupper(as.character(spanning)) == "TRUE") {
-      return(list(
-        is_span = TRUE,
-        center  = sprintf("%s\n(%s | %s bp)", gene, l_bp, r_bp),
-        left    = "",
-        right   = ""
-      ))
-    }
-    l_str <- if (!is.na(l_gene) && nzchar(l_gene)) sprintf("%s (%s bp)", l_gene, l_dist) else ""
-    r_str <- if (!is.na(r_gene) && nzchar(r_gene)) sprintf("%s (%s bp)", r_gene, r_dist) else ""
-    list(is_span = FALSE, center = "", left = l_str, right = r_str)
-  }
+  W <- if (is.finite(junction_window) && junction_window > 0) junction_window else 3000
+  bar_h <- 0.065
 
+  # Backbone colored region segments (-W..0 = left region, 0..+W = right region)
+  bg_rows <- list()
   for (i in seq_len(n_sp)) {
-    r <- ir_ok[i]
-    y <- r$y_idx
-
-    seg_list[[i]] <- data.table(
-      sample_id = r$sample_id,
-      Region    = c("LSC", "IRb", "SSC", "IRa", "LSC"),
-      xmin      = c(0.0, 2.0, 4.0, 6.0, 8.0),
-      xmax      = c(2.0, 4.0, 6.0, 8.0, 10.0),
-      ymin      = y - bar_half,
-      ymax      = y + bar_half
-    )
-
-    reg_txt_list[[i]] <- data.table(
-      x     = c(1.0, 3.0, 5.0, 7.0, 9.0),
-      y     = y,
-      label = c(
-        sprintf("LSC\n%s bp", format(round(r$lsc_bp), big.mark = ",")),
-        sprintf("IRb\n%s bp", format(round(r$irb_bp), big.mark = ",")),
-        sprintf("SSC\n%s bp", format(round(r$ssc_bp), big.mark = ",")),
-        sprintf("IRa\n%s bp", format(round(r$ira_bp), big.mark = ",")),
-        "LSC"
+    y <- ir_ok$y_idx[i]
+    for (j in seq_len(nrow(j_meta))) {
+      jm <- j_meta[j]
+      bg_rows[[length(bg_rows) + 1L]] <- data.table(
+        junction_title = jm$junction_title,
+        Region         = jm$left_region,
+        xmin = -W, xmax = 0, ymin = y - bar_h, ymax = y + bar_h
       )
-    )
-
-    j_specs <- list(
-      list(x = 2.0, pref = "jlb"),
-      list(x = 4.0, pref = "jsb"),
-      list(x = 6.0, pref = "jsa"),
-      list(x = 8.0, pref = "jla")
-    )
-
-    for (js in j_specs) {
-      p <- js$pref
-      info <- format_j_label(
-        r[[paste0(p, "_spanning")]],
-        r[[paste0(p, "_gene")]],
-        r[[paste0(p, "_left_bp")]],
-        r[[paste0(p, "_right_bp")]],
-        r[[paste0(p, "_left_gene")]],
-        r[[paste0(p, "_left_dist")]],
-        r[[paste0(p, "_right_gene")]],
-        r[[paste0(p, "_right_dist")]]
+      bg_rows[[length(bg_rows) + 1L]] <- data.table(
+        junction_title = jm$junction_title,
+        Region         = jm$right_region,
+        xmin = 0, xmax = W, ymin = y - bar_h, ymax = y + bar_h
       )
-      if (info$is_span) {
-        lbl_list[[length(lbl_list) + 1L]] <- data.table(
-          x = js$x, y = y + bar_half + 0.10, label = info$center,
-          hjust = 0.5, vjust = 0.0, is_span = TRUE
-        )
-      } else {
-        if (nzchar(info$left)) {
-          lbl_list[[length(lbl_list) + 1L]] <- data.table(
-            x = js$x - 0.08, y = y + bar_half + 0.10, label = info$left,
-            hjust = 1.0, vjust = 0.0, is_span = FALSE
-          )
-        }
-        if (nzchar(info$right)) {
-          lbl_list[[length(lbl_list) + 1L]] <- data.table(
-            x = js$x + 0.08, y = y - bar_half - 0.10, label = info$right,
-            hjust = 0.0, vjust = 1.0, is_span = FALSE
-          )
+    }
+  }
+  bg_dt <- rbindlist(bg_rows)
+  bg_dt[, junction_title := factor(junction_title, levels = j_levels)]
+  bg_dt[, Region := factor(Region, levels = c("LSC", "IRb", "SSC", "IRa"))]
+
+  # Merge junction gene coordinates
+  jg_dt <- if (length(jg_list) > 0L) rbindlist(jg_list, fill = TRUE) else data.table()
+  if (nrow(jg_dt) > 0L) {
+    jg_dt[, sample_id := trimws(as.character(sample_id))]
+    jg_dt <- merge(jg_dt, ir_ok[, .(sample_id, y_idx)], by = "sample_id", all = FALSE)
+    jg_dt <- merge(jg_dt, j_meta[, .(junction, junction_title)], by = "junction", all.x = TRUE)
+    jg_dt[, junction_title := factor(junction_title, levels = j_levels)]
+    jg_dt[, `:=`(
+      rel_start        = as.numeric(rel_start),
+      rel_end          = as.numeric(rel_end),
+      dist_to_junction = as.numeric(dist_to_junction),
+      left_bp          = suppressWarnings(as.numeric(left_bp)),
+      right_bp         = suppressWarnings(as.numeric(right_bp)),
+      is_span          = toupper(as.character(spanning)) == "TRUE",
+      in_win           = toupper(as.character(in_window)) == "TRUE"
+    )]
+
+    in_dt  <- jg_dt[in_win == TRUE]
+    out_dt <- jg_dt[in_win == FALSE]
+
+    # Classify gene tracks: + strand above backbone, - strand below backbone
+    if (nrow(in_dt) > 0L) {
+      in_dt[, `:=`(
+        plot_xmin  = pmax(rel_start, -W),
+        plot_xmax  = pmin(rel_end, W),
+        gene_class = ifelse(is_span, "Spanning boundary",
+                            ifelse(strand == "-", "Gene (- strand)", "Gene (+ strand)")),
+        ymin       = ifelse(strand == "-", y_idx - 0.25, y_idx + 0.08),
+        ymax       = ifelse(strand == "-", y_idx - 0.08, y_idx + 0.25),
+        lbl_y      = ifelse(strand == "-", y_idx - 0.28, y_idx + 0.28),
+        lbl_vjust  = ifelse(strand == "-", 1.0, 0.0)
+      )]
+      in_dt[, plot_xmid := (plot_xmin + plot_xmax) / 2]
+
+      # Mark closest flanking gene on each side so we show distance in bp
+      in_dt[, is_closest := FALSE]
+      for (sp in unique(in_dt$sample_id)) {
+        for (jn in unique(in_dt$junction)) {
+          for (sd in c("left", "right")) {
+            idx <- which(in_dt$sample_id == sp & in_dt$junction == jn & in_dt$side == sd)
+            if (length(idx) > 0L) {
+              best_i <- idx[which.min(in_dt$dist_to_junction[idx])]
+              in_dt$is_closest[best_i] <- TRUE
+            }
+          }
         }
       }
+
+      in_dt[, gene_label := ifelse(
+        is_span,
+        sprintf("%s (%d | %d bp)", gene, round(left_bp), round(right_bp)),
+        ifelse(is_closest, sprintf("%s (%d bp)", gene, round(dist_to_junction)), gene)
+      )]
     }
+
+    if (nrow(out_dt) > 0L) {
+      out_dt[, `:=`(
+        edge_x     = ifelse(side == "left", -W * 0.96, W * 0.96),
+        edge_hjust = ifelse(side == "left", 0.0, 1.0),
+        edge_y     = y_idx + 0.14,
+        edge_lbl   = ifelse(
+          side == "left",
+          sprintf("<- %s (%s bp)", gene, format(round(dist_to_junction), big.mark = ",")),
+          sprintf("%s (%s bp) ->", gene, format(round(dist_to_junction), big.mark = ","))
+        )
+      )]
+    }
+  } else {
+    in_dt  <- data.table()
+    out_dt <- data.table()
   }
 
-  seg_dt     <- rbindlist(seg_list)
-  reg_txt_dt <- rbindlist(reg_txt_list)
-  lbl_dt     <- if (length(lbl_list) > 0L) rbindlist(lbl_list) else data.table()
+  fill_palette <- c(
+    "LSC"               = unname(ir_cols["LSC"]),
+    "IRb"               = unname(ir_cols["IRb"]),
+    "SSC"               = unname(ir_cols["SSC"]),
+    "IRa"               = unname(ir_cols["IRa"]),
+    "Gene (+ strand)"   = "#2B5C8F",
+    "Gene (- strand)"   = "#2E8B57",
+    "Spanning boundary" = "#C0392B"
+  )
 
-  seg_dt[, Region := factor(Region, levels = c("LSC", "IRb", "SSC", "IRa"))]
-
-  j_headers <- data.table(
-    x     = c(2.0, 4.0, 6.0, 8.0),
-    y     = n_sp + 0.72,
-    label = c("JLB\n(LSC/IRb)", "JSB\n(IRb/SSC)", "JSA\n(SSC/IRa)", "JLA\n(IRa/LSC)")
+  x_breaks <- c(-W, -W / 2, 0, W / 2, W)
+  x_labels <- ifelse(
+    x_breaks == 0, "0",
+    sprintf("%+.1f kb", x_breaks / 1000)
   )
 
   p_junc <- ggplot() +
-    geom_vline(xintercept = c(2.0, 4.0, 6.0, 8.0), linetype = "dashed", color = "grey45", linewidth = 0.5) +
     geom_rect(
-      data = seg_dt,
+      data = bg_dt,
       aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax, fill = Region),
-      color = "white", linewidth = 0.35
+      alpha = 0.72, color = NA
     ) +
-    geom_text(
-      data = reg_txt_dt,
-      aes(x = x, y = y, label = label),
-      color = "white", size = 2.6, fontface = "bold", lineheight = 0.9
+    geom_vline(xintercept = 0, linetype = "dashed", color = "#222222", linewidth = 0.55) +
+    facet_wrap(~ junction_title, nrow = 1) +
+    scale_fill_manual(
+      values = fill_palette,
+      breaks = names(fill_palette),
+      drop   = TRUE
     ) +
-    geom_text(
-      data = j_headers,
-      aes(x = x, y = y, label = label),
-      size = 3.3, fontface = "bold", color = "#222222", lineheight = 0.95
+    scale_x_continuous(
+      limits = c(-W, W),
+      breaks = x_breaks,
+      labels = x_labels,
+      expand = c(0.02, 0.02)
     ) +
-    scale_fill_manual(values = ir_cols, drop = TRUE) +
     scale_y_continuous(
       breaks = ir_ok$y_idx,
-      labels = ir_ok$sample_id,
-      limits = c(0.35, n_sp + 0.98)
+      labels = ir_ok$y_label,
+      limits = c(0.42, n_sp + 0.58)
     ) +
-    scale_x_continuous(limits = c(0, 10), expand = c(0.01, 0.01)) +
-    labs(title = "", x = NULL, y = NULL, fill = "Region") +
-    theme_minimal(base_size = 11) +
+    labs(
+      title = "",
+      x     = "Distance from IR junction (real bp scale; 0 = boundary)",
+      y     = NULL,
+      fill  = NULL
+    ) +
+    theme_bw(base_size = 10) +
     theme(
-      axis.text.x     = element_blank(),
-      axis.ticks.x    = element_blank(),
-      axis.text.y     = element_text(face = "italic", size = 10, color = "#111111"),
-      panel.grid      = element_blank(),
-      legend.position = "bottom"
-    )
+      strip.text       = element_text(face = "bold", size = 10),
+      strip.background = element_rect(fill = "#F0F2F5", color = "grey70"),
+      axis.text.y      = element_text(face = "italic", size = 8.5, color = "#111111"),
+      axis.text.x      = element_text(size = 8),
+      panel.grid.major.y = element_blank(),
+      panel.grid.minor = element_blank(),
+      legend.position  = "bottom"
+    ) +
+    guides(fill = guide_legend(nrow = 1))
 
-  if (nrow(lbl_dt) > 0L) {
-    span_dt  <- lbl_dt[is_span == TRUE]
-    flank_dt <- lbl_dt[is_span == FALSE]
+  if (nrow(in_dt) > 0L) {
+    non_span <- in_dt[is_span == FALSE]
+    span_sub <- in_dt[is_span == TRUE]
 
-    if (nrow(span_dt) > 0L) {
-      p_junc <- p_junc + geom_text(
-        data = span_dt,
-        aes(x = x, y = y, label = label, vjust = vjust),
-        hjust = 0.5, size = 2.6, fontface = "bold.italic", color = "#B22222", lineheight = 0.9
-      )
+    if (nrow(non_span) > 0L) {
+      p_junc <- p_junc +
+        geom_rect(
+          data = non_span,
+          aes(xmin = plot_xmin, xmax = plot_xmax, ymin = ymin, ymax = ymax, fill = gene_class),
+          color = "white", linewidth = 0.25
+        ) +
+        geom_text(
+          data = non_span,
+          aes(x = plot_xmid, y = lbl_y, label = gene_label, vjust = lbl_vjust),
+          size = 2.4, fontface = "italic", color = "#222222", check_overlap = TRUE
+        )
     }
-    if (nrow(flank_dt) > 0L) {
-      p_junc <- p_junc + geom_text(
-        data = flank_dt,
-        aes(x = x, y = y, label = label, hjust = hjust, vjust = vjust),
-        size = 2.4, fontface = "italic", color = "#222222"
-      )
+
+    if (nrow(span_sub) > 0L) {
+      p_junc <- p_junc +
+        geom_rect(
+          data = span_sub,
+          aes(xmin = plot_xmin, xmax = plot_xmax, ymin = ymin, ymax = ymax, fill = gene_class),
+          color = "#6E0000", linewidth = 0.5
+        ) +
+        geom_text(
+          data = span_sub,
+          aes(x = plot_xmid, y = lbl_y, label = gene_label, vjust = lbl_vjust),
+          size = 2.5, fontface = "bold.italic", color = "#B22222", check_overlap = TRUE
+        )
     }
   }
 
-  junc_width  <- max(plot_width, 13)
+  if (nrow(out_dt) > 0L) {
+    p_junc <- p_junc + geom_text(
+      data = out_dt,
+      aes(x = edge_x, y = edge_y, label = edge_lbl, hjust = edge_hjust),
+      size = 2.2, fontface = "italic", color = "grey40", check_overlap = TRUE
+    )
+  }
+
+  junc_width  <- max(plot_width, 15)
   junc_height <- max(plot_height, n_sp * 1.25 + 1.8)
   save_custom_plot(p_junc, "plastome_ir_junctions", plot_format, junc_width, junc_height, plot_dpi)
 }

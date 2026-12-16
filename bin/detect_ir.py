@@ -19,6 +19,7 @@ def parse_arguments():
     p.add_argument("--min-len", type=int, default=5000, help="Minimum inverted repeat arm length (bp)")
     p.add_argument("--min-identity", type=float, default=95.0, help="Minimum IR percent identity")
     p.add_argument("--max-gap", type=int, default=500, help="Max gap (bp) allowed when chaining split IR HSPs")
+    p.add_argument("--junction-window", type=int, default=3000, help="Window (+/- bp) around each junction for plotting")
     p.add_argument("--threads", type=int, default=1, help="Number of CPU threads for BLAST")
     return p.parse_args()
 
@@ -46,6 +47,8 @@ def load_bed_features(bed_path, target_chrom):
             name = parts[3].strip()
             ftype = parts[4].strip().lower() if len(parts) >= 5 else "gene"
             strand = parts[5].strip() if len(parts) >= 6 else "+"
+            if strand not in ("+", "-"):
+                strand = "+"
             if not name or name.lower() == "unnamed":
                 continue
             raw_rows.append({
@@ -71,7 +74,6 @@ def load_bed_features(bed_path, target_chrom):
             r for r in rows
             if r["ftype"] in ("rrna", "trna", "cds") and (r["start"], r["end"]) not in gene_keys
         ]
-        # Keep orphan features only if they don't lie strictly inside an existing gene interval
         selected = list(gene_rows)
         for o in orphan_nc:
             inside_gene = any(g["start"] <= o["start"] and o["end"] <= g["end"] for g in gene_rows)
@@ -80,7 +82,6 @@ def load_bed_features(bed_path, target_chrom):
     else:
         selected = rows
 
-    # Deduplicate exact intervals with identical name
     seen = set()
     dedup = []
     for r in selected:
@@ -125,10 +126,8 @@ def run_self_blast_minus(fasta_path, threads):
                         continue
                     q1, q2 = sorted((int(cols[2]), int(cols[3])))
                     s1, s2 = sorted((int(cols[4]), int(cols[5])))
-                    # Require non-overlapping arms
                     if not (q2 < s1 or s2 < q1):
                         continue
-                    # Canonicalize so a1 <= a2 < b1 <= b2
                     if q1 < s1:
                         a1, a2, b1, b2 = q1, q2, s1, s2
                     else:
@@ -151,18 +150,15 @@ def run_self_blast_minus(fasta_path, threads):
 
 
 def chain_minus_hsps(hsps, max_gap, min_identity):
-    """Chain collinear inverted-repeat HSPs split by small indels/mismatches."""
     if not hsps:
         return []
 
-    # Deduplicate identical canonical hits keeping best bitscore
     best_by_coord = {}
     for h in hsps:
         key = (h["a1"], h["a2"], h["b1"], h["b2"])
         if key not in best_by_coord or h["bitscore"] > best_by_coord[key]["bitscore"]:
             best_by_coord[key] = h
 
-    # Keep only meaningful HSPs (>= 500 bp) for IR chaining
     cand = [h for h in best_by_coord.values() if (h["a2"] - h["a1"] + 1) >= 500]
     if not cand:
         return []
@@ -212,7 +208,6 @@ def detect_best_ir(fasta_path, genome_len, min_len, min_identity, max_gap, threa
     for c in candidates:
         len_a = c["a2"] - c["a1"] + 1
         len_b = c["b2"] - c["b1"] + 1
-        # Must not consume entire genome without single-copy regions
         if min(len_a, len_b) >= min_len and c["pident"] >= min_identity and c["a2"] < c["b1"]:
             if len_a + len_b < genome_len:
                 valid.append(c)
@@ -220,7 +215,6 @@ def detect_best_ir(fasta_path, genome_len, min_len, min_identity, max_gap, threa
     if not valid:
         return None
 
-    # Prefer longest IR arm pair, tie-break by bitscore & identity
     valid.sort(
         key=lambda c: (
             min(c["a2"] - c["a1"] + 1, c["b2"] - c["b1"] + 1),
@@ -233,21 +227,18 @@ def detect_best_ir(fasta_path, genome_len, min_len, min_identity, max_gap, threa
 
 
 def circular_dist_upstream(pos_end, target_pos, genome_len):
-    """Distance in bp moving forward from pos_end to target_pos on a circular genome."""
     if pos_end <= target_pos:
         return target_pos - pos_end
     return (genome_len - pos_end) + target_pos
 
 
 def circular_dist_downstream(target_pos, pos_start, genome_len):
-    """Distance in bp moving forward from target_pos to pos_start on a circular genome."""
     if pos_start >= target_pos:
         return pos_start - target_pos
     return (genome_len - target_pos) + pos_start
 
 
 def annotate_junction(genes, left_end, right_start, left_reg, right_reg, genome_len):
-    """Annotate spanning or closest flanking genes at a junction (left_end | right_start)."""
     empty = {
         "spanning": "FALSE",
         "gene": "NA",
@@ -262,7 +253,6 @@ def annotate_junction(genes, left_end, right_start, left_reg, right_reg, genome_
     if not genes:
         return empty
 
-    # 1. Check genes spanning a non-wrap junction
     spanning_hits = []
     if right_start == left_end + 1:
         for g in genes:
@@ -271,7 +261,6 @@ def annotate_junction(genes, left_end, right_start, left_reg, right_reg, genome_
                 ov_right = g["end"] - right_start + 1
                 spanning_hits.append((g, ov_left, ov_right))
     elif left_end == genome_len and right_start == 1:
-        # Check if same gene is annotated at both genome end and genome start (origin-spanning)
         at_end = {g["name"]: g for g in genes if g["end"] == genome_len}
         at_start = {g["name"]: g for g in genes if g["start"] == 1}
         for name in sorted(set(at_end.keys()) & set(at_start.keys())):
@@ -280,7 +269,6 @@ def annotate_junction(genes, left_end, right_start, left_reg, right_reg, genome_
             spanning_hits.append((at_end[name], ov_left, ov_right))
 
     if spanning_hits:
-        # Primary spanning gene: largest total overlap across the boundary
         spanning_hits.sort(key=lambda x: (x[1] + x[2], min(x[1], x[2])), reverse=True)
         primary_g, ov_l, ov_r = spanning_hits[0]
         ann_parts = [
@@ -299,7 +287,6 @@ def annotate_junction(genes, left_end, right_start, left_reg, right_reg, genome_
             "annotation": "; ".join(ann_parts),
         }
 
-    # 2. No spanning gene: find closest gene strictly upstream (in left_reg) and downstream (in right_reg)
     best_left = None
     best_left_d = genome_len + 1
     best_right = None
@@ -332,6 +319,117 @@ def annotate_junction(genes, left_end, right_start, left_reg, right_reg, genome_
     }
 
 
+def collect_junction_window_genes(sample_id, genes, junction_name, left_end, right_start,
+                                  left_reg, right_reg, genome_len, window_bp):
+    """Extract all genes with exact signed bp coordinates relative to junction (0 = boundary)."""
+    if not genes:
+        return []
+
+    cut0 = right_start - 1  # 0-based boundary cut point
+    origin_merged_names = set()
+    entries = []
+
+    # Merge origin-spanning genes if junction sits at genome wrap (genome_len | 1)
+    if left_end == genome_len and right_start == 1:
+        at_end = {g["name"]: g for g in genes if g["end"] == genome_len}
+        at_start = {g["name"]: g for g in genes if g["start"] == 1}
+        for name in sorted(set(at_end.keys()) & set(at_start.keys())):
+            origin_merged_names.add(name)
+            g_l = at_end[name]
+            g_r = at_start[name]
+            ov_l = g_l["end"] - g_l["start"] + 1
+            ov_r = g_r["end"] - g_r["start"] + 1
+            entries.append({
+                "sample_id": sample_id,
+                "junction": junction_name,
+                "left_region": left_reg,
+                "right_region": right_reg,
+                "gene": name,
+                "ftype": g_l["ftype"],
+                "strand": g_l["strand"],
+                "gene_len": ov_l + ov_r,
+                "rel_start": -ov_l,
+                "rel_end": ov_r,
+                "spanning": "TRUE",
+                "left_bp": ov_l,
+                "right_bp": ov_r,
+                "dist_to_junction": 0,
+                "side": "spanning",
+                "in_window": "TRUE",
+            })
+
+    for g in genes:
+        if g["name"] in origin_merged_names and (g["end"] == genome_len or g["start"] == 1):
+            continue
+
+        s0 = g["start"] - 1
+        e0 = g["end"]
+        mid0 = (s0 + e0) / 2.0
+        delta = (mid0 - cut0) % genome_len
+        if delta > genome_len / 2.0:
+            delta -= genome_len
+        shift = delta - (mid0 - cut0)
+
+        rel_s = int(round((s0 - cut0) + shift))
+        rel_e = int(round((e0 - cut0) + shift))
+        g_len = e0 - s0
+
+        if rel_s < 0 < rel_e:
+            spanning = "TRUE"
+            left_bp = -rel_s
+            right_bp = rel_e
+            dist = 0
+            side = "spanning"
+        elif rel_e <= 0:
+            spanning = "FALSE"
+            left_bp = "NA"
+            right_bp = "NA"
+            dist = -rel_e
+            side = "left"
+        else:
+            spanning = "FALSE"
+            left_bp = "NA"
+            right_bp = "NA"
+            dist = rel_s
+            side = "right"
+
+        in_win = (rel_e >= -window_bp) and (rel_s <= window_bp)
+        entries.append({
+            "sample_id": sample_id,
+            "junction": junction_name,
+            "left_region": left_reg,
+            "right_region": right_reg,
+            "gene": g["name"],
+            "ftype": g["ftype"],
+            "strand": g["strand"],
+            "gene_len": g_len,
+            "rel_start": rel_s,
+            "rel_end": rel_e,
+            "spanning": spanning,
+            "left_bp": left_bp,
+            "right_bp": right_bp,
+            "dist_to_junction": dist,
+            "side": side,
+            "in_window": "TRUE" if in_win else "FALSE",
+        })
+
+    # Keep all in-window genes + ensure closest left and right flanking gene are always included
+    selected = [e for e in entries if e["in_window"] == "TRUE"]
+    selected_keys = {(e["gene"], e["rel_start"], e["rel_end"]) for e in selected}
+
+    for side_key in ("left", "right"):
+        side_cands = [e for e in entries if e["side"] == side_key]
+        if side_cands:
+            closest = min(side_cands, key=lambda x: x["dist_to_junction"])
+            ckey = (closest["gene"], closest["rel_start"], closest["rel_end"])
+            if ckey not in selected_keys:
+                selected.append(closest)
+                selected_keys.add(ckey)
+
+    selected.sort(key=lambda x: (x["rel_start"], x["rel_end"]))
+    return selected
+
+
 def write_regions_bed(bed_out_path, chrom, lsc_intervals, irb_interval, ssc_intervals, ira_interval):
     rows = []
     for s, e in lsc_intervals:
@@ -356,7 +454,6 @@ def main():
         print(f"[ERROR] No sequences found in {args.fasta}", file=sys.stderr)
         sys.exit(1)
 
-    # Use longest contig as primary plastome chromosome
     rec = max(records, key=lambda r: len(r.seq))
     chrom = rec.id
     genome_len = len(rec.seq)
@@ -387,7 +484,15 @@ def main():
         "jla_left_gene", "jla_left_dist", "jla_right_gene", "jla_right_dist", "jla_annotation",
     ]
 
+    jgene_fields = [
+        "sample_id", "junction", "left_region", "right_region",
+        "gene", "ftype", "strand", "gene_len",
+        "rel_start", "rel_end", "spanning", "left_bp", "right_bp",
+        "dist_to_junction", "side", "in_window",
+    ]
+
     out_tsv = f"{args.sample_id}_ir_boundaries.tsv"
+    out_jgene_tsv = f"{args.sample_id}_ir_junction_genes.tsv"
 
     if best_ir is None:
         row = {k: "NA" for k in fieldnames}
@@ -401,6 +506,8 @@ def main():
             w = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t")
             w.writeheader()
             w.writerow(row)
+        with open(out_jgene_tsv, "w", newline="") as fh:
+            csv.DictWriter(fh, fieldnames=jgene_fields, delimiter="\t").writeheader()
         print(f"[IR] {args.sample_id}: No inverted repeat >= {args.min_len} bp detected (total={genome_len} bp).")
         sys.exit(0)
 
@@ -418,7 +525,6 @@ def main():
     in_intervals = [(a2 + 1, b1 - 1)] if len_in > 0 else []
 
     if len_wrap >= len_in:
-        # Standard orientation: LSC wraps (or 1..a1-1), IRb=[a1,a2], SSC=[a2+1,b1-1], IRa=[b1,b2]
         lsc_bp, ssc_bp = len_wrap, len_in
         lsc_intervals, ssc_intervals = wrap_intervals, in_intervals
         irb_start, irb_end = a1, a2
@@ -426,17 +532,13 @@ def main():
 
         jlb_left_end = a1 - 1 if a1 > 1 else genome_len
         jlb_right_start = a1
-
         jsb_left_end = a2
         jsb_right_start = a2 + 1
-
         jsa_left_end = b1 - 1
         jsa_right_start = b1
-
         jla_left_end = b2
         jla_right_start = b2 + 1 if b2 < genome_len else 1
     else:
-        # Inverted-origin orientation: LSC=[a2+1,b1-1], IRb=[b1,b2], SSC wraps, IRa=[a1,a2]
         lsc_bp, ssc_bp = len_in, len_wrap
         lsc_intervals, ssc_intervals = in_intervals, wrap_intervals
         irb_start, irb_end = b1, b2
@@ -444,13 +546,10 @@ def main():
 
         jlb_left_end = b1 - 1
         jlb_right_start = b1
-
         jsb_left_end = b2
         jsb_right_start = b2 + 1 if b2 < genome_len else 1
-
         jsa_left_end = a1 - 1 if a1 > 1 else genome_len
         jsa_right_start = a1
-
         jla_left_end = a2
         jla_right_start = a2 + 1
 
@@ -461,6 +560,19 @@ def main():
     jsb = annotate_junction(genes, jsb_left_end, jsb_right_start, "IRb", "SSC", genome_len)
     jsa = annotate_junction(genes, jsa_left_end, jsa_right_start, "SSC", "IRa", genome_len)
     jla = annotate_junction(genes, jla_left_end, jla_right_start, "IRa", "LSC", genome_len)
+
+    jgene_rows = []
+    for jname, le, rs, lreg, rreg in (
+        ("JLB", jlb_left_end, jlb_right_start, "LSC", "IRb"),
+        ("JSB", jsb_left_end, jsb_right_start, "IRb", "SSC"),
+        ("JSA", jsa_left_end, jsa_right_start, "SSC", "IRa"),
+        ("JLA", jla_left_end, jla_right_start, "IRa", "LSC"),
+    ):
+        jgene_rows.extend(
+            collect_junction_window_genes(
+                args.sample_id, genes, jname, le, rs, lreg, rreg, genome_len, args.junction_window
+            )
+        )
 
     row = {
         "sample_id": args.sample_id,
@@ -495,6 +607,11 @@ def main():
         w.writeheader()
         w.writerow(row)
 
+    with open(out_jgene_tsv, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=jgene_fields, delimiter="\t")
+        w.writeheader()
+        w.writerows(jgene_rows)
+
     write_regions_bed(
         f"{args.sample_id}_ir_regions.bed",
         chrom,
@@ -506,7 +623,7 @@ def main():
 
     print(
         f"[IR] {args.sample_id}: LSC={lsc_bp} bp | IRb={irb_bp} bp | SSC={ssc_bp} bp | IRa={ira_bp} bp "
-        f"(id={best_ir['pident']:.2f}%)"
+        f"(id={best_ir['pident']:.2f}%, {len(jgene_rows)} junction-window genes)"
     )
 
 
