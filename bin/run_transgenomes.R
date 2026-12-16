@@ -1,7 +1,8 @@
 #!/usr/bin/env Rscript
 
+options(scipen = 999)
+
 suppressPackageStartupMessages({
-  library(data.table)
   library(metablastr)
   library(circlize)
   library(Biostrings)
@@ -48,14 +49,31 @@ plot_dpi     <- as.numeric(parse_arg("--plot-dpi", "300"))
 format_bed <- function(bed_path, out_path) {
   if (is.null(bed_path) || !file.exists(bed_path) || file.info(bed_path)$size == 0) {
     file.create(out_path)
-    return(invisible(NULL))
+    return(0L)
   }
 
-  dt <- fread(bed_path, sep = "\t", header = FALSE, quote = "", fill = TRUE,
-              data.table = FALSE, showProgress = FALSE)
+  dt <- read.table(
+    bed_path,
+    sep = "\t",
+    header = FALSE,
+    quote = "",
+    comment.char = "",
+    stringsAsFactors = FALSE
+  )
+
+  if (ncol(dt) < 4) {
+    dt <- read.table(
+      bed_path,
+      header = FALSE,
+      quote = "",
+      comment.char = "",
+      stringsAsFactors = FALSE
+    )
+  }
+
   if (nrow(dt) == 0 || ncol(dt) < 4) {
     file.create(out_path)
-    return(invisible(NULL))
+    return(0L)
   }
 
   if (ncol(dt) >= 5) {
@@ -65,49 +83,53 @@ format_bed <- function(bed_path, out_path) {
     }
   }
 
-  write.table(dt[, 1:4, drop = FALSE], out_path, sep = "\t",
-              quote = FALSE, row.names = FALSE, col.names = FALSE)
+  dt_4 <- dt[, 1:4, drop = FALSE]
+  dt_4[, 2] <- as.integer(dt_4[, 2])
+  dt_4[, 3] <- as.integer(dt_4[, 3])
+
+  write.table(
+    dt_4,
+    out_path,
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE,
+    col.names = FALSE
+  )
+  nrow(dt_4)
 }
 
 mt_bed_clean <- "mt_clean.bed"
 pt_bed_clean <- "pt_clean.bed"
-format_bed(mt_bed_in, mt_bed_clean)
-format_bed(pt_bed_in, pt_bed_clean)
+
+n_mt <- format_bed(mt_bed_in, mt_bed_clean)
+n_pt <- format_bed(pt_bed_in, pt_bed_clean)
+cat(sprintf("[TRANSGENOMES] %s: mt_bed=%d rows, pt_bed=%d rows\n", sample_id, n_mt, n_pt))
 
 default_colors <- c(
-  "mt_sector"    = "#FFA500",
-  "pt_sector"    = "#006400",
-  "mt_to_pt"     = "#FF3030",
-  "pt_to_mt"     = "#1E90FF",
-  "unidentified" = "#CCCCCC"
+  "mt_sector"    = "orange",
+  "pt_sector"    = "darkgreen",
+  "mt_to_pt"     = "firebrick1",
+  "pt_to_mt"     = "dodgerblue1",
+  "unidentified" = "grey80"
 )
 cols <- load_module_colors(plot_colors, "transgenomes", default_colors)
 
-cat(sprintf("[TRANSGENOMES] Running transfer_function for %s (min_len=%g, min_id=%g, evalue=%g)...\n",
-            sample_id, min_length, min_identity, evalue_cut))
+cat(sprintf(
+  "[TRANSGENOMES] Running transfer_function for %s (min_length=%g, min_identity=%g, evalue=%g)...\n",
+  sample_id, min_length, min_identity, evalue_cut
+))
 
-transfer_function_out <- tryCatch(
-  transfer_function(
-    fasta_mt       = mt_fasta,
-    fasta_pt       = pt_fasta,
-    bed_mt         = mt_bed_clean,
-    bed_pt         = pt_bed_clean,
-    min_length     = min_length,
-    evalue_cut_off = evalue_cut,
-    min_identity   = min_identity,
-    gene_buffer    = gene_buffer,
-    trans_buffer   = trans_buffer
-  ),
-  error = function(e) {
-    warning("transfer_function failed for ", sample_id, ": ", conditionMessage(e))
-    NULL
-  }
+transfer_function_out <- transfer_function(
+  fasta_mt       = mt_fasta,
+  fasta_pt       = pt_fasta,
+  bed_mt         = mt_bed_clean,
+  bed_pt         = pt_bed_clean,
+  min_length     = min_length,
+  evalue_cut_off = evalue_cut,
+  min_identity   = min_identity,
+  gene_buffer    = gene_buffer,
+  trans_buffer   = trans_buffer
 )
-
-if (is.null(transfer_function_out)) {
-  write.csv(data.frame(), "transfers_table.csv", row.names = FALSE)
-  quit(save = "no", status = 0)
-}
 
 transfers_df <- if (is.data.frame(transfer_function_out)) {
   transfer_function_out
@@ -117,43 +139,46 @@ transfers_df <- if (is.data.frame(transfer_function_out)) {
   as.data.frame(transfer_function_out)
 }
 
+cat(sprintf("[TRANSGENOMES] %s: detected %d transfer rows.\n", sample_id, nrow(transfers_df)))
 write.csv(transfers_df, "transfers_table.csv", row.names = FALSE)
 
-if (nrow(transfers_df) > 0) {
-  open_plot_device("transfers_plot1", plot_format, plot_width, plot_height, plot_dpi)
-  tryCatch({
-    plot_transfers(
-      transfer_function_out = transfer_function_out,
-      mt_sector_col         = unname(cols["mt_sector"]),
-      pt_sector_col         = unname(cols["pt_sector"]),
-      mt_to_pt_col          = unname(cols["mt_to_pt"]),
-      pt_to_mt_col          = unname(cols["pt_to_mt"]),
-      unidentified_col      = unname(cols["unidentified"])
-    )
-  }, error = function(e) {
-    warning("plot_transfers skipped for ", sample_id, ": ", conditionMessage(e))
-  })
-  dev.off()
-
-  open_plot_device("transfers_plot2", plot_format, plot_width, plot_height, plot_dpi)
-  tryCatch({
-    plot_transfers2(
-      transfer_function_out = transfer_function_out,
-      normalization         = TRUE,
-      chromosome_gap        = 0.1,
-      transparency          = 0.5,
-      mt_sector_col         = unname(cols["mt_sector"]),
-      pt_sector_col         = unname(cols["pt_sector"]),
-      mt_to_pt_col          = unname(cols["mt_to_pt"]),
-      pt_to_mt_col          = unname(cols["pt_to_mt"]),
-      unidentified_col      = unname(cols["unidentified"])
-    )
-  }, error = function(e) {
-    warning("plot_transfers2 skipped for ", sample_id, ": ", conditionMessage(e))
-  })
-  dev.off()
-} else {
-  cat(sprintf("[TRANSGENOMES] No transfers detected for %s; skipping circular plots.\n", sample_id))
+if (nrow(transfers_df) == 0) {
+  cat(sprintf("[TRANSGENOMES] %s: 0 transfers detected, skipping plots.\n", sample_id))
+  quit(save = "no", status = 0)
 }
 
-cat("[TRANSGENOMES] Completed for ", sample_id, "\n", sep = "")
+circ_width  <- max(plot_width, 10)
+circ_height <- max(plot_height, 8)
+
+open_plot_device("transfers_plot1", plot_format, circ_width, circ_height, plot_dpi)
+circlize::circos.clear()
+p1 <- plot_transfers(
+  transfer_function_out = transfer_function_out,
+  mt_sector_col         = unname(cols["mt_sector"]),
+  pt_sector_col         = unname(cols["pt_sector"]),
+  mt_to_pt_col          = unname(cols["mt_to_pt"]),
+  pt_to_mt_col          = unname(cols["pt_to_mt"]),
+  unidentified_col      = unname(cols["unidentified"])
+)
+if (inherits(p1, c("gg", "ggplot", "grob", "gtable"))) print(p1)
+circlize::circos.clear()
+dev.off()
+
+open_plot_device("transfers_plot2", plot_format, circ_width, circ_height, plot_dpi)
+circlize::circos.clear()
+p2 <- plot_transfers2(
+  transfer_function_out = transfer_function_out,
+  normalization         = TRUE,
+  chromosome_gap        = 0.1,
+  transparency          = 0.5,
+  mt_sector_col         = unname(cols["mt_sector"]),
+  pt_sector_col         = unname(cols["pt_sector"]),
+  mt_to_pt_col          = unname(cols["mt_to_pt"]),
+  pt_to_mt_col          = unname(cols["pt_to_mt"]),
+  unidentified_col      = unname(cols["unidentified"])
+)
+if (inherits(p2, c("gg", "ggplot", "grob", "gtable"))) print(p2)
+circlize::circos.clear()
+dev.off()
+
+cat("[TRANSGENOMES] Analysis, table, and plots generated successfully for ", sample_id, "\n", sep = "")
