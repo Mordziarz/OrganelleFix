@@ -3,6 +3,7 @@
 suppressPackageStartupMessages({
   library(data.table)
   library(ggplot2)
+  library(ggridges)
 })
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -21,13 +22,15 @@ if (!file.exists(utils_path)) {
 }
 source(utils_path)
 
-input_file  <- parse_arg("--input")
-organelle   <- parse_arg("--organelle", "organelle")
-plot_colors <- parse_arg("--plot-colors", "")
-plot_format <- parse_arg("--plot-format", "pdf")
-plot_width  <- as.numeric(parse_arg("--plot-width", "10"))
-plot_height <- as.numeric(parse_arg("--plot-height", "6"))
-plot_dpi    <- as.numeric(parse_arg("--plot-dpi", "300"))
+input_file       <- parse_arg("--input")
+window_file      <- parse_arg("--window-input", "")
+gene_window_file <- parse_arg("--gene-window-input", "")
+organelle        <- parse_arg("--organelle", "organelle")
+plot_colors      <- parse_arg("--plot-colors", "")
+plot_format      <- parse_arg("--plot-format", "pdf")
+plot_width       <- as.numeric(parse_arg("--plot-width", "10"))
+plot_height      <- as.numeric(parse_arg("--plot-height", "6"))
+plot_dpi         <- as.numeric(parse_arg("--plot-dpi", "300"))
 
 if (is.null(input_file) || !file.exists(input_file)) {
   stop("Pi diversity table not found: ", input_file, call. = FALSE)
@@ -42,6 +45,11 @@ default_pi_colors <- c(
   "threshold_line" = "#B22222"
 )
 pi_cols <- load_module_colors(plot_colors, "pi", default_pi_colors)
+
+div_palette <- c(
+  "Standard"                = unname(pi_cols["normal"]),
+  "Hotspot (> Mean + 1 SD)" = unname(pi_cols["hotspot"])
+)
 
 if (nrow(dt) == 0L) {
   p_empty <- ggplot() +
@@ -64,20 +72,184 @@ mean_pi <- mean(dt$pi, na.rm = TRUE)
 sd_pi   <- if (nrow(dt) >= 2L) sd(dt$pi, na.rm = TRUE) else 0
 thr_pi  <- mean_pi + sd_pi
 
-# 1. Bar plot of Pi across all genes (ordered by Pi descending)
+# ------------------------------------------------------------------
+# 1. Sliding-window Pi plot along concatenated CDS (genomic order)
+# ------------------------------------------------------------------
+if (nzchar(window_file) && file.exists(window_file) && file.info(window_file)$size > 0) {
+  win_dt <- fread(window_file, sep = "\t", data.table = TRUE)
+  if (nrow(win_dt) >= 2L) {
+    win_dt[, `:=`(
+      midpoint = as.numeric(midpoint),
+      pi       = as.numeric(pi),
+      is_hot   = toupper(as.character(is_hotspot)) == "TRUE"
+    )]
+
+    w_mean <- mean(win_dt$pi, na.rm = TRUE)
+    w_sd   <- sd(win_dt$pi, na.rm = TRUE)
+    w_thr  <- w_mean + w_sd
+    w_max  <- max(win_dt$pi, na.rm = TRUE)
+
+    # Identify local peak per contiguous hotspot cluster to avoid duplicate labels
+    peak_dt <- data.table()
+    if (any(win_dt$is_hot)) {
+      hot_idx <- which(win_dt$is_hot)
+      grp_id  <- cumsum(c(1L, diff(hot_idx) > 1L))
+      hot_sub <- win_dt[hot_idx]
+      hot_sub[, cluster := grp_id]
+      peak_dt <- hot_sub[, .SD[which.max(pi)], by = cluster]
+      # Keep concise label (first 2 genes if window spans many short genes)
+      peak_dt[, peak_label := vapply(strsplit(as.character(genes_covered), ",", fixed = TRUE), function(g) {
+        if (length(g) <= 2L) paste(g, collapse = "/") else paste0(g[1L], "/", g[2L], "+")
+      }, character(1L))]
+      setorder(peak_dt, -pi)
+      if (nrow(peak_dt) > 15L) peak_dt <- peak_dt[1:15]
+    }
+
+    sw_width <- max(plot_width, 12)
+    p_sw <- ggplot(win_dt, aes(x = midpoint / 1000, y = pi)) +
+      geom_area(fill = unname(pi_cols["normal"]), alpha = 0.20) +
+      geom_line(color = unname(pi_cols["normal"]), linewidth = 0.7) +
+      geom_hline(yintercept = w_mean, linetype = "dashed",
+                 color = unname(pi_cols["mean_line"]), linewidth = 0.55) +
+      labs(
+        title = "",
+        x     = "Concatenated CDS position (kb, genomic gene order)",
+        y     = expression("Nucleotide diversity (" * pi * ")")
+      ) +
+      theme_bw(base_size = 11)
+
+    if (is.finite(w_sd) && w_sd > 0) {
+      p_sw <- p_sw + geom_hline(
+        yintercept = w_thr,
+        linetype   = "dotted",
+        color      = unname(pi_cols["threshold_line"]),
+        linewidth  = 0.7
+      )
+    }
+
+    if (nrow(peak_dt) > 0L) {
+      p_sw <- p_sw +
+        geom_point(data = peak_dt, color = unname(pi_cols["hotspot"]), size = 2.3) +
+        geom_text(
+          data = peak_dt,
+          aes(label = peak_label),
+          color = unname(pi_cols["hotspot"]),
+          fontface = "italic",
+          size = 3.0,
+          vjust = -0.65,
+          check_overlap = TRUE
+        ) +
+        coord_cartesian(ylim = c(0, max(w_max * 1.18, 1e-4)))
+    }
+
+    save_custom_plot(p_sw, paste0(organelle, "_pi_sliding_window"), plot_format, sw_width, plot_height, plot_dpi)
+  }
+}
+
+# ------------------------------------------------------------------
+# 2. Per-gene density (ridgeline) plot from intra-gene sliding windows
+# ------------------------------------------------------------------
+if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_window_file)$size > 0) {
+  gw_dt <- fread(gene_window_file, sep = "\t", data.table = TRUE)
+  if (nrow(gw_dt) > 0L) {
+    gw_dt[, pi := as.numeric(pi)]
+
+    gene_meta <- dt[, .(gene = as.character(gene), gene_pi = pi, Hotspot_Status)]
+    gw_dt <- merge(gw_dt, gene_meta, by = "gene", all.x = TRUE)
+
+    gw_stats <- gw_dt[, .(
+      n_win   = .N,
+      sd_win  = sd(pi, na.rm = TRUE),
+      max_win = max(pi, na.rm = TRUE)
+    ), by = gene]
+
+    # Genes with >= 3 windows and non-zero variation render smooth density ridges
+    valid_ridge_genes <- gw_stats[n_win >= 3L & !is.na(sd_win) & sd_win > 0]$gene
+    ridge_dt <- gw_dt[gene %in% valid_ridge_genes]
+
+    if (nrow(ridge_dt) >= 3L && length(valid_ridge_genes) >= 1L) {
+      gene_ord <- ridge_dt[, .(mean_win_pi = mean(pi, na.rm = TRUE)), by = gene][order(mean_win_pi)]$gene
+      ridge_dt[, gene := factor(gene, levels = gene_ord)]
+
+      x_cap <- quantile(ridge_dt$pi, probs = 0.99, na.rm = TRUE)
+      x_max <- max(ridge_dt$pi, na.rm = TRUE)
+      if (!is.finite(x_max) || x_max <= 0) x_max <- 0.01
+      xlim_upper <- if (is.finite(x_cap) && x_cap > 0 && x_max > x_cap * 1.8) x_cap * 1.25 else x_max * 1.05
+
+      ridge_height <- min(32, max(plot_height, length(gene_ord) * 0.26 + 1.5))
+
+      p_ridge <- ggplot(ridge_dt, aes(x = pi, y = gene, fill = Hotspot_Status)) +
+        ggridges::geom_density_ridges(
+          alpha = 0.72,
+          scale = 1.15,
+          rel_min_height = 0.01,
+          linewidth = 0.35
+        ) +
+        geom_vline(xintercept = mean_pi, linetype = "dashed",
+                   color = unname(pi_cols["mean_line"]), linewidth = 0.5) +
+        scale_fill_manual(values = div_palette, drop = FALSE) +
+        coord_cartesian(xlim = c(0, xlim_upper)) +
+        labs(
+          title = "",
+          x     = expression("Intra-gene sliding-window nucleotide diversity (" * pi * ")"),
+          y     = "Gene",
+          fill  = "Divergence Class"
+        ) +
+        theme_bw(base_size = 10) +
+        theme(
+          axis.text.y     = element_text(face = "italic", size = 8.5),
+          legend.position = "top"
+        )
+
+      if (is.finite(sd_pi) && sd_pi > 0) {
+        p_ridge <- p_ridge + geom_vline(
+          xintercept = thr_pi,
+          linetype   = "dotted",
+          color      = unname(pi_cols["threshold_line"]),
+          linewidth  = 0.65
+        )
+      }
+
+      save_custom_plot(p_ridge, paste0(organelle, "_pi_density_per_gene"), plot_format, plot_width, ridge_height, plot_dpi)
+    }
+  }
+}
+
+# ------------------------------------------------------------------
+# 3. Global density plot of gene-level Pi distribution
+# ------------------------------------------------------------------
+if (nrow(dt) >= 3L && is.finite(sd_pi) && sd_pi > 0) {
+  p_dens <- ggplot(dt, aes(x = pi)) +
+    geom_density(fill = unname(pi_cols["normal"]), color = unname(pi_cols["normal"]),
+                 alpha = 0.30, linewidth = 0.9) +
+    geom_rug(aes(color = Hotspot_Status), sides = "b", alpha = 0.85, linewidth = 0.6) +
+    geom_vline(xintercept = mean_pi, linetype = "dashed",
+               color = unname(pi_cols["mean_line"]), linewidth = 0.65) +
+    geom_vline(xintercept = thr_pi, linetype = "dotted",
+               color = unname(pi_cols["threshold_line"]), linewidth = 0.75) +
+    scale_color_manual(values = div_palette, drop = FALSE) +
+    labs(
+      title = "",
+      x     = expression("Gene-level nucleotide diversity (" * pi * ")"),
+      y     = "Density",
+      color = "Divergence Class"
+    ) +
+    theme_bw(base_size = 11) +
+    theme(legend.position = "top")
+
+  save_custom_plot(p_dens, paste0(organelle, "_pi_density_global"), plot_format, plot_width, plot_height, plot_dpi)
+}
+
+# ------------------------------------------------------------------
+# 4. Bar plot of Pi across all genes (ordered by Pi descending)
+# ------------------------------------------------------------------
 bar_width <- min(22, max(plot_width, nrow(dt) * 0.19))
 
 p1 <- ggplot(dt, aes(x = gene, y = pi, fill = Hotspot_Status)) +
   geom_col(width = 0.78) +
   geom_hline(yintercept = mean_pi, linetype = "dashed",
              color = unname(pi_cols["mean_line"]), linewidth = 0.6) +
-  scale_fill_manual(
-    values = c(
-      "Standard"               = unname(pi_cols["normal"]),
-      "Hotspot (> Mean + 1 SD)" = unname(pi_cols["hotspot"])
-    ),
-    drop = FALSE
-  ) +
+  scale_fill_manual(values = div_palette, drop = FALSE) +
   labs(
     title = "",
     x     = "Gene",
@@ -86,7 +258,7 @@ p1 <- ggplot(dt, aes(x = gene, y = pi, fill = Hotspot_Status)) +
   ) +
   theme_bw(base_size = 11) +
   theme(
-    axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5, face = "italic", size = 8.5),
+    axis.text.x     = element_text(angle = 90, hjust = 1, vjust = 0.5, face = "italic", size = 8.5),
     legend.position = "top"
   )
 
@@ -101,20 +273,16 @@ if (is.finite(sd_pi) && sd_pi > 0) {
 
 save_custom_plot(p1, paste0(organelle, "_pi_per_gene"), plot_format, bar_width, plot_height, plot_dpi)
 
-# 2. Functional category distribution of Pi
+# ------------------------------------------------------------------
+# 5. Functional category distribution of Pi
+# ------------------------------------------------------------------
 cat_order <- dt[, .(med_pi = median(pi, na.rm = TRUE)), by = functional_category][order(med_pi)]$functional_category
 dt[, functional_category := factor(functional_category, levels = cat_order)]
 
 p2 <- ggplot(dt, aes(x = functional_category, y = pi)) +
   geom_boxplot(fill = unname(pi_cols["normal"]), alpha = 0.35, outlier.shape = NA) +
   geom_jitter(aes(color = Hotspot_Status), width = 0.18, size = 2.2, alpha = 0.85) +
-  scale_color_manual(
-    values = c(
-      "Standard"               = unname(pi_cols["normal"]),
-      "Hotspot (> Mean + 1 SD)" = unname(pi_cols["hotspot"])
-    ),
-    drop = FALSE
-  ) +
+  scale_color_manual(values = div_palette, drop = FALSE) +
   coord_flip() +
   labs(
     title = "",
@@ -128,18 +296,14 @@ p2 <- ggplot(dt, aes(x = functional_category, y = pi)) +
 cat_height <- max(plot_height, length(cat_order) * 0.38)
 save_custom_plot(p2, paste0(organelle, "_pi_by_category"), plot_format, plot_width, cat_height, plot_dpi)
 
-# 3. Barcode candidate scatter plot: Pi vs PIS% (only meaningful when PIS > 0, i.e., >= 4 taxa)
+# ------------------------------------------------------------------
+# 6. Barcode candidate scatter plot: Pi vs PIS% (when PIS > 0)
+# ------------------------------------------------------------------
 if (max(dt$pis_pct, na.rm = TRUE) > 0) {
   hot_dt <- dt[Hotspot_Status == "Hotspot (> Mean + 1 SD)"]
   p3 <- ggplot(dt, aes(x = pi, y = pis_pct, color = Hotspot_Status)) +
     geom_point(size = 2.6, alpha = 0.85) +
-    scale_color_manual(
-      values = c(
-        "Standard"               = unname(pi_cols["normal"]),
-        "Hotspot (> Mean + 1 SD)" = unname(pi_cols["hotspot"])
-      ),
-      drop = FALSE
-    ) +
+    scale_color_manual(values = div_palette, drop = FALSE) +
     labs(
       title = "",
       x     = expression("Nucleotide diversity (" * pi * ")"),
@@ -164,4 +328,5 @@ if (max(dt$pis_pct, na.rm = TRUE) > 0) {
   save_custom_plot(p3, paste0(organelle, "_pi_vs_pis"), plot_format, plot_width, plot_height, plot_dpi)
 }
 
-cat(sprintf("[PI_PLOT] Generated Pi diversity plots for %s (%d genes).\n", organelle, nrow(dt)))
+cat(sprintf("[PI_PLOT] Generated Pi diversity, sliding-window, and density plots for %s (%d genes).\n",
+            organelle, nrow(dt)))

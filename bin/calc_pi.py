@@ -15,13 +15,17 @@ VALID_BASES = {"A", "C", "G", "T"}
 
 def parse_arguments():
     p = argparse.ArgumentParser(
-        description="Compute per-gene nucleotide diversity (Pi), segregating sites (S), PIS, and Watterson's theta."
+        description="Compute per-gene and sliding-window nucleotide diversity (Pi), S, PIS, and Watterson's theta."
     )
     p.add_argument("--organelle", required=True, help="Organelle name (plastome/mitogenome)")
     p.add_argument("--samples", required=True, nargs="+", help="List of sample IDs")
     p.add_argument("--cds_files", required=True, nargs="+", help="List of CDS FASTA files")
     p.add_argument("--genetic-code", type=int, default=11, help="NCBI translation table (11=plastid, 1=plant mito)")
     p.add_argument("--min-occupancy", type=float, default=1.0, help="Min fraction of samples required per gene (0-1)")
+    p.add_argument("--window-size", type=int, default=600, help="Sliding window size (bp) across concatenated CDS")
+    p.add_argument("--step-size", type=int, default=200, help="Sliding window step (bp) across concatenated CDS")
+    p.add_argument("--gene-window", type=int, default=90, help="Intra-gene sliding window size (bp) for density plots")
+    p.add_argument("--gene-step", type=int, default=15, help="Intra-gene sliding window step (bp) for density plots")
     p.add_argument("--threads", type=int, default=1, help="Number of CPU threads for MAFFT")
     return p.parse_args()
 
@@ -41,6 +45,11 @@ def normalize_name(header):
             gene_name = parts[1]
     cleaned = re.sub(r"[^a-zA-Z0-9]", "", gene_name).lower()
     return cleaned if cleaned else "unnamed"
+
+
+def extract_genomic_start(header):
+    m = re.search(r"location=\[(\d+):", header)
+    return int(m.group(1)) if m else None
 
 
 def get_functional_category(gene_name, organelle_type="plastome"):
@@ -115,24 +124,24 @@ def get_functional_category(gene_name, organelle_type="plastome"):
     return "Other or unclassified genes"
 
 
-def evaluate_cds(seq_str, genetic_code):
+def evaluate_cds(seq_str, genetic_code, genomic_start=None):
     dna = re.sub(r"[^A-Z]", "", seq_str.upper())
     if len(dna) < 6 or len(dna) % 3 != 0:
-        return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna)}
+        return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna), "pos": genomic_start}
 
     trimmed = dna[:-3] if dna[-3:] in ("TAA", "TAG", "TGA") else dna
     if len(trimmed) < 3:
-        return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna)}
+        return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna), "pos": genomic_start}
 
     try:
         aa = str(Seq(trimmed).translate(table=genetic_code))
     except Exception:
-        return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna)}
+        return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna), "pos": genomic_start}
 
     if "*" in aa:
-        return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna)}
+        return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna), "pos": genomic_start}
 
-    return {"dna": trimmed, "aa": aa, "valid_codon": True, "len": len(trimmed)}
+    return {"dna": trimmed, "aa": aa, "valid_codon": True, "len": len(trimmed), "pos": genomic_start}
 
 
 def parse_cds(fasta_path, genetic_code):
@@ -144,7 +153,8 @@ def parse_cds(fasta_path, genetic_code):
         gname = normalize_name(rec.description)
         if gname == "unnamed":
             continue
-        entry = evaluate_cds(str(rec.seq), genetic_code)
+        gpos = extract_genomic_start(rec.description)
+        entry = evaluate_cds(str(rec.seq), genetic_code, genomic_start=gpos)
         if entry["len"] == 0:
             continue
 
@@ -221,76 +231,97 @@ def align_gene(gene, present_samples, sample_data, threads):
                 os.remove(fp)
 
 
-def compute_diversity_metrics(seqs):
+def compute_site_arrays(seqs):
+    """Precompute per-column Nei (1987) site Pi, validity, S, and PIS arrays."""
     n = len(seqs)
-    if n < 2:
-        return None
+    aln_len = len(seqs[0]) if n > 0 else 0
 
-    aln_len = len(seqs[0])
-    if aln_len == 0:
-        return None
-
-    complete_sites = 0
-    valid_sites = 0
-    variable_sites = 0
-    pis_sites = 0
+    site_pi = [0.0] * aln_len
+    site_valid = [0] * aln_len
+    site_complete = [0] * aln_len
+    site_var = [0] * aln_len
+    site_pis = [0] * aln_len
 
     for pos in range(aln_len):
-        col = [s[pos] for s in seqs if s[pos] in VALID_BASES]
-        k = len(col)
+        cA = cC = cG = cT = 0
+        for s in seqs:
+            b = s[pos]
+            if b == "A":
+                cA += 1
+            elif b == "C":
+                cC += 1
+            elif b == "G":
+                cG += 1
+            elif b == "T":
+                cT += 1
+
+        k = cA + cC + cG + cT
         if k == n:
-            complete_sites += 1
+            site_complete[pos] = 1
         if k < 2:
             continue
 
-        valid_sites += 1
-        counts = {}
-        for b in col:
-            counts[b] = counts.get(b, 0) + 1
+        site_valid[pos] = 1
+        sum_sq = cA * cA + cC * cC + cG * cG + cT * cT
+        diff_pairs_x2 = k * k - sum_sq
+        site_pi[pos] = diff_pairs_x2 / (k * (k - 1))
 
-        if len(counts) >= 2:
-            variable_sites += 1
-            if sum(1 for c in counts.values() if c >= 2) >= 2:
-                pis_sites += 1
+        if diff_pairs_x2 > 0:
+            site_var[pos] = 1
+            ge2 = (cA >= 2) + (cC >= 2) + (cG >= 2) + (cT >= 2)
+            if ge2 >= 2:
+                site_pis[pos] = 1
 
-    # Pairwise nucleotide diversity (Nei & Li 1979) with pairwise deletion of gaps/N
-    pair_diffs = []
-    for i in range(n):
-        si = seqs[i]
-        for j in range(i + 1, n):
-            sj = seqs[j]
-            compared = 0
-            diffs = 0
-            for pos in range(aln_len):
-                bi = si[pos]
-                bj = sj[pos]
-                if bi in VALID_BASES and bj in VALID_BASES:
-                    compared += 1
-                    if bi != bj:
-                        diffs += 1
-            if compared > 0:
-                pair_diffs.append(diffs / compared)
+    return site_pi, site_valid, site_complete, site_var, site_pis
 
-    pi_val = sum(pair_diffs) / len(pair_diffs) if pair_diffs else 0.0
 
-    # Watterson's theta per valid site
-    a1 = sum(1.0 / k for k in range(1, n))
-    theta_w = (variable_sites / a1) / valid_sites if (valid_sites > 0 and a1 > 0) else 0.0
+def prefix_sum(arr):
+    out = [0] * (len(arr) + 1)
+    acc = 0
+    for i, v in enumerate(arr):
+        acc += v
+        out[i + 1] = acc
+    return out
 
-    var_pct = (variable_sites / valid_sites * 100.0) if valid_sites > 0 else 0.0
-    pis_pct = (pis_sites / valid_sites * 100.0) if valid_sites > 0 else 0.0
 
-    return {
-        "aligned_length_bp": aln_len,
-        "complete_sites": complete_sites,
-        "valid_sites": valid_sites,
-        "variable_sites_S": variable_sites,
-        "variable_pct": round(var_pct, 3),
-        "pis_count": pis_sites,
-        "pis_pct": round(pis_pct, 3),
-        "pi": round(pi_val, 6),
-        "theta_w": round(theta_w, 6),
-    }
+def compute_window_stats(site_pi, site_valid, site_var, site_pis, win_size, step_size):
+    """Fast O(1)-per-window sliding window metrics via prefix sums."""
+    aln_len = len(site_pi)
+    if aln_len == 0:
+        return []
+
+    w = max(1, min(win_size, aln_len))
+    step = max(1, step_size)
+
+    p_pi = prefix_sum(site_pi)
+    p_val = prefix_sum(site_valid)
+    p_var = prefix_sum(site_var)
+    p_pis = prefix_sum(site_pis)
+
+    starts = list(range(0, aln_len - w + 1, step))
+    if not starts:
+        starts = [0]
+    elif starts[-1] + w < aln_len and (aln_len - (starts[-1] + w)) >= max(1, step // 2):
+        starts.append(aln_len - w)
+
+    windows = []
+    for idx, s in enumerate(starts, start=1):
+        e = s + w  # exclusive 0-based
+        n_val = p_val[e] - p_val[s]
+        n_var = p_var[e] - p_var[s]
+        n_pis = p_pis[e] - p_pis[s]
+        pi_w = (p_pi[e] - p_pi[s]) / n_val if n_val > 0 else 0.0
+        windows.append({
+            "window_id": idx,
+            "start": s + 1,
+            "end": e,
+            "midpoint": round((s + 1 + e) / 2.0, 1),
+            "valid_sites": n_val,
+            "variable_sites_S": n_var,
+            "pis_count": n_pis,
+            "pi": round(pi_w, 6),
+        })
+    return windows
 
 
 def main():
@@ -315,15 +346,22 @@ def main():
     min_occ = min(1.0, max(0.0, args.min_occupancy))
     min_required = max(2, int(math.ceil(n_samples * min_occ)))
 
+    def gene_sort_key(g):
+        for s in args.samples:
+            if g in sample_data[s] and sample_data[s][g]["pos"] is not None:
+                return (0, sample_data[s][g]["pos"], g)
+        return (1, 0, g)
+
     selected_genes = []
-    for gene in sorted(all_genes):
+    for gene in sorted(all_genes, key=gene_sort_key):
         present = [s for s in args.samples if gene in sample_data[s]]
         if len(present) >= min_required:
             selected_genes.append((gene, present))
 
-    fieldnames = [
+    gene_fields = [
         "gene",
         "functional_category",
+        "genomic_order",
         "n_samples",
         "occupancy_pct",
         "alignment_mode",
@@ -336,10 +374,40 @@ def main():
         "pis_pct",
         "pi",
         "theta_w",
+        "supermatrix_start",
+        "supermatrix_end",
         "is_hotspot",
     ]
 
+    win_fields = [
+        "window_id",
+        "start",
+        "end",
+        "midpoint",
+        "valid_sites",
+        "variable_sites_S",
+        "pis_count",
+        "pi",
+        "genes_covered",
+        "is_hotspot",
+    ]
+
+    gwin_fields = [
+        "gene",
+        "functional_category",
+        "window_id",
+        "gene_start",
+        "gene_end",
+        "midpoint",
+        "valid_sites",
+        "variable_sites_S",
+        "pis_count",
+        "pi",
+    ]
+
     out_tsv = f"{args.organelle}_pi_diversity.tsv"
+    out_win_tsv = f"{args.organelle}_pi_sliding_window.tsv"
+    out_gwin_tsv = f"{args.organelle}_pi_gene_windows.tsv"
 
     if not selected_genes:
         print(
@@ -347,32 +415,97 @@ def main():
             file=sys.stderr,
         )
         with open(out_tsv, "w", newline="") as fh:
-            csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t").writeheader()
+            csv.DictWriter(fh, fieldnames=gene_fields, delimiter="\t").writeheader()
+        with open(out_win_tsv, "w", newline="") as fh:
+            csv.DictWriter(fh, fieldnames=win_fields, delimiter="\t").writeheader()
+        with open(out_gwin_tsv, "w", newline="") as fh:
+            csv.DictWriter(fh, fieldnames=gwin_fields, delimiter="\t").writeheader()
         sys.exit(0)
 
     print(
-        f"[PI] {args.organelle}: computing nucleotide diversity for {len(selected_genes)} genes "
-        f"(min_occupancy={min_occ}, >={min_required}/{n_samples} samples, threads={args.threads})..."
+        f"[PI] {args.organelle}: computing Pi & sliding windows for {len(selected_genes)} genes "
+        f"(supermatrix={args.window_size}/{args.step_size} bp, gene={args.gene_window}/{args.gene_step} bp)..."
     )
 
     rows = []
-    for gene, present in selected_genes:
+    gene_window_rows = []
+    super_pi = []
+    super_valid = []
+    super_var = []
+    super_pis = []
+    gene_spans = []  # (start_1based, end_1based, gene_name)
+    curr_pos = 1
+
+    for order_idx, (gene, present) in enumerate(selected_genes, start=1):
         aln_map, mode = align_gene(gene, present, sample_data, args.threads)
-        seqs = [aln_map[s] for s in present if s in aln_map]
-        metrics = compute_diversity_metrics(seqs)
-        if metrics is None:
+        aln_len = len(next(iter(aln_map.values())))
+        if aln_len == 0:
             continue
+
+        present_seqs = [aln_map[s] for s in present if s in aln_map]
+        site_pi, site_valid, site_complete, site_var, site_pis = compute_site_arrays(present_seqs)
+
+        valid_cnt = sum(site_valid)
+        complete_cnt = sum(site_complete)
+        var_cnt = sum(site_var)
+        pis_cnt = sum(site_pis)
+        pi_val = (sum(site_pi) / valid_cnt) if valid_cnt > 0 else 0.0
+
+        n_pres = len(present_seqs)
+        a1 = sum(1.0 / k for k in range(1, n_pres))
+        theta_w = (var_cnt / a1) / valid_cnt if (valid_cnt > 0 and a1 > 0) else 0.0
+        var_pct = (var_cnt / valid_cnt * 100.0) if valid_cnt > 0 else 0.0
+        pis_pct = (pis_cnt / valid_cnt * 100.0) if valid_cnt > 0 else 0.0
+
+        fcat = get_functional_category(gene, args.organelle)
+        sm_start = curr_pos
+        sm_end = curr_pos + aln_len - 1
+        curr_pos = sm_end + 1
+        gene_spans.append((sm_start, sm_end, gene))
+
+        super_pi.extend(site_pi)
+        super_valid.extend(site_valid)
+        super_var.extend(site_var)
+        super_pis.extend(site_pis)
 
         rows.append({
             "gene": gene,
-            "functional_category": get_functional_category(gene, args.organelle),
-            "n_samples": len(seqs),
-            "occupancy_pct": round(len(seqs) / n_samples * 100.0, 1),
+            "functional_category": fcat,
+            "genomic_order": order_idx,
+            "n_samples": n_pres,
+            "occupancy_pct": round(n_pres / n_samples * 100.0, 1),
             "alignment_mode": mode,
-            **metrics,
+            "aligned_length_bp": aln_len,
+            "complete_sites": complete_cnt,
+            "valid_sites": valid_cnt,
+            "variable_sites_S": var_cnt,
+            "variable_pct": round(var_pct, 3),
+            "pis_count": pis_cnt,
+            "pis_pct": round(pis_pct, 3),
+            "pi": round(pi_val, 6),
+            "theta_w": round(theta_w, 6),
+            "supermatrix_start": sm_start,
+            "supermatrix_end": sm_end,
             "is_hotspot": "FALSE",
         })
 
+        # Intra-gene sliding windows for per-gene density plots
+        g_wins = compute_window_stats(site_pi, site_valid, site_var, site_pis, args.gene_window, args.gene_step)
+        for gw in g_wins:
+            gene_window_rows.append({
+                "gene": gene,
+                "functional_category": fcat,
+                "window_id": gw["window_id"],
+                "gene_start": gw["start"],
+                "gene_end": gw["end"],
+                "midpoint": gw["midpoint"],
+                "valid_sites": gw["valid_sites"],
+                "variable_sites_S": gw["variable_sites_S"],
+                "pis_count": gw["pis_count"],
+                "pi": gw["pi"],
+            })
+
+    # Gene-level hotspot classification (Mean + 1 SD)
     pi_vals = [r["pi"] for r in rows]
     if len(pi_vals) >= 2:
         mean_pi = statistics.mean(pi_vals)
@@ -389,20 +522,48 @@ def main():
     rows.sort(key=lambda r: (-r["pi"], -r["pis_pct"], r["gene"]))
 
     with open(out_tsv, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t")
+        w = csv.DictWriter(fh, fieldnames=gene_fields, delimiter="\t")
         w.writeheader()
         w.writerows(rows)
 
     hotspots = [r for r in rows if r["is_hotspot"] == "TRUE"]
     if hotspots:
         with open(f"{args.organelle}_pi_hotspots.tsv", "w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t")
+            w = csv.DictWriter(fh, fieldnames=gene_fields, delimiter="\t")
             w.writeheader()
             w.writerows(hotspots)
 
+    with open(out_gwin_tsv, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=gwin_fields, delimiter="\t")
+        w.writeheader()
+        w.writerows(gene_window_rows)
+
+    # Supermatrix sliding window (genomic gene order)
+    sm_windows = compute_window_stats(super_pi, super_valid, super_var, super_pis, args.window_size, args.step_size)
+    sm_pi_vals = [w["pi"] for w in sm_windows]
+    if len(sm_pi_vals) >= 2:
+        sm_mean = statistics.mean(sm_pi_vals)
+        sm_sd = statistics.stdev(sm_pi_vals)
+        sm_thr = sm_mean + sm_sd
+    else:
+        sm_mean = sm_pi_vals[0] if sm_pi_vals else 0.0
+        sm_sd = 0.0
+        sm_thr = sm_mean
+
+    for w in sm_windows:
+        ws, we = w["start"], w["end"]
+        covered = [g for (gs, ge, g) in gene_spans if gs <= we and ge >= ws]
+        w["genes_covered"] = ",".join(covered) if covered else "NA"
+        w["is_hotspot"] = "TRUE" if (sm_sd > 0 and w["pi"] > sm_thr and w["pi"] > 0) else "FALSE"
+
+    with open(out_win_tsv, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=win_fields, delimiter="\t")
+        w.writeheader()
+        w.writerows(sm_windows)
+
     print(
-        f"[PI] {args.organelle}: saved {len(rows)} genes to {out_tsv} "
-        f"(mean Pi={mean_pi:.5f}, SD={sd_pi:.5f}, hotspot threshold={threshold:.5f}, hotspots={len(hotspots)})."
+        f"[PI] {args.organelle}: {len(rows)} genes (mean Pi={mean_pi:.5f}, hotspots={len(hotspots)}) | "
+        f"{len(sm_windows)} supermatrix windows | {len(gene_window_rows)} intra-gene windows."
     )
 
 
