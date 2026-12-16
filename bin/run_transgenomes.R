@@ -46,64 +46,73 @@ plot_width   <- as.numeric(parse_arg("--plot-width", "10"))
 plot_height  <- as.numeric(parse_arg("--plot-height", "8"))
 plot_dpi     <- as.numeric(parse_arg("--plot-dpi", "300"))
 
-format_bed <- function(bed_path, out_path) {
-  if (is.null(bed_path) || !file.exists(bed_path) || file.info(bed_path)$size == 0) {
-    file.create(out_path)
-    return(0L)
-  }
-
-  dt <- read.table(
-    bed_path,
-    sep = "\t",
-    header = FALSE,
-    quote = "",
-    comment.char = "",
+prepare_bed_df <- function(bed_path) {
+  empty_df <- data.frame(
+    chrom = character(0),
+    start = numeric(0),
+    end   = numeric(0),
+    name  = character(0),
     stringsAsFactors = FALSE
   )
 
-  if (ncol(dt) < 4) {
-    dt <- read.table(
-      bed_path,
-      header = FALSE,
-      quote = "",
-      comment.char = "",
-      stringsAsFactors = FALSE
-    )
+  if (is.null(bed_path) || !file.exists(bed_path) || file.info(bed_path)$size == 0) {
+    return(empty_df)
   }
 
-  if (nrow(dt) == 0 || ncol(dt) < 4) {
-    file.create(out_path)
-    return(0L)
+  lines <- readLines(bed_path, warn = FALSE)
+  lines <- lines[nzchar(trimws(lines)) & !startsWith(trimws(lines), "#")]
+  if (length(lines) == 0) return(empty_df)
+
+  split_tab <- strsplit(lines, "\t", fixed = TRUE)
+  has_tabs  <- all(lengths(split_tab) >= 4)
+  tokens    <- if (has_tabs) split_tab else strsplit(trimws(lines), "\\s+")
+  tokens    <- tokens[lengths(tokens) >= 4]
+  if (length(tokens) == 0) return(empty_df)
+
+  chrom <- vapply(tokens, `[`, character(1), 1)
+  s_raw <- suppressWarnings(as.numeric(vapply(tokens, `[`, character(1), 2)))
+  e_raw <- suppressWarnings(as.numeric(vapply(tokens, `[`, character(1), 3)))
+  name  <- vapply(tokens, `[`, character(1), 4)
+  ftype <- vapply(tokens, function(x) if (length(x) >= 5) tolower(trimws(x[5])) else "", character(1))
+
+  keep <- !is.na(chrom) & nzchar(chrom) &
+          !is.na(s_raw) & !is.na(e_raw) &
+          is.finite(s_raw) & is.finite(e_raw) &
+          !is.na(name) & nzchar(name)
+
+  if (sum(!keep) > 0) {
+    warning(sprintf("[TRANSGENOMES] Dropped %d malformed/NA BED row(s) from %s", sum(!keep), basename(bed_path)))
   }
 
-  if (ncol(dt) >= 5) {
-    gene_rows <- dt[tolower(trimws(as.character(dt[, 5]))) == "gene", , drop = FALSE]
-    if (nrow(gene_rows) > 0) {
-      dt <- gene_rows
-    }
+  chrom <- chrom[keep]
+  s_val <- pmin(s_raw[keep], e_raw[keep])
+  e_val <- pmax(s_raw[keep], e_raw[keep])
+  name  <- name[keep]
+  ftype <- ftype[keep]
+
+  if (any(ftype == "gene")) {
+    is_gene <- ftype == "gene"
+    chrom <- chrom[is_gene]
+    s_val <- s_val[is_gene]
+    e_val <- e_val[is_gene]
+    name  <- name[is_gene]
   }
 
-  dt_4 <- dt[, 1:4, drop = FALSE]
-  dt_4[, 2] <- as.integer(dt_4[, 2])
-  dt_4[, 3] <- as.integer(dt_4[, 3])
-
-  write.table(
-    dt_4,
-    out_path,
-    sep = "\t",
-    quote = FALSE,
-    row.names = FALSE,
-    col.names = FALSE
+  valid_len <- e_val > s_val
+  data.frame(
+    chrom = chrom[valid_len],
+    start = s_val[valid_len],
+    end   = e_val[valid_len],
+    name  = name[valid_len],
+    stringsAsFactors = FALSE
   )
-  nrow(dt_4)
 }
 
-mt_bed_clean <- "mt_clean.bed"
-pt_bed_clean <- "pt_clean.bed"
+mt_bed_df <- prepare_bed_df(mt_bed_in)
+pt_bed_df <- prepare_bed_df(pt_bed_in)
 
-n_mt <- format_bed(mt_bed_in, mt_bed_clean)
-n_pt <- format_bed(pt_bed_in, pt_bed_clean)
-cat(sprintf("[TRANSGENOMES] %s: mt_bed=%d rows, pt_bed=%d rows\n", sample_id, n_mt, n_pt))
+cat(sprintf("[TRANSGENOMES] %s: mt_bed=%d valid rows, pt_bed=%d valid rows\n",
+            sample_id, nrow(mt_bed_df), nrow(pt_bed_df)))
 
 default_colors <- c(
   "mt_sector"    = "orange",
@@ -122,14 +131,20 @@ cat(sprintf(
 transfer_function_out <- transfer_function(
   fasta_mt       = mt_fasta,
   fasta_pt       = pt_fasta,
-  bed_mt         = mt_bed_clean,
-  bed_pt         = pt_bed_clean,
+  bed_mt         = mt_bed_df,
+  bed_pt         = pt_bed_df,
   min_length     = min_length,
   evalue_cut_off = evalue_cut,
   min_identity   = min_identity,
   gene_buffer    = gene_buffer,
   trans_buffer   = trans_buffer
 )
+
+if (is.null(transfer_function_out)) {
+  cat(sprintf("[TRANSGENOMES] %s: 0 BLAST hits passed thresholds.\n", sample_id))
+  write.csv(data.frame(), "transfers_table.csv", row.names = FALSE)
+  quit(save = "no", status = 0)
+}
 
 transfers_df <- if (is.data.frame(transfer_function_out)) {
   transfer_function_out
@@ -150,9 +165,10 @@ if (nrow(transfers_df) == 0) {
 circ_width  <- max(plot_width, 10)
 circ_height <- max(plot_height, 8)
 
+# Plot 1: circlize base plot
 open_plot_device("transfers_plot1", plot_format, circ_width, circ_height, plot_dpi)
 circlize::circos.clear()
-p1 <- plot_transfers(
+plot_transfers(
   transfer_function_out = transfer_function_out,
   mt_sector_col         = unname(cols["mt_sector"]),
   pt_sector_col         = unname(cols["pt_sector"]),
@@ -160,12 +176,10 @@ p1 <- plot_transfers(
   pt_to_mt_col          = unname(cols["pt_to_mt"]),
   unidentified_col      = unname(cols["unidentified"])
 )
-if (inherits(p1, c("gg", "ggplot", "grob", "gtable"))) print(p1)
 circlize::circos.clear()
 dev.off()
 
-open_plot_device("transfers_plot2", plot_format, circ_width, circ_height, plot_dpi)
-circlize::circos.clear()
+# Plot 2: ggplot2 synteny-style transfer plot
 p2 <- plot_transfers2(
   transfer_function_out = transfer_function_out,
   normalization         = TRUE,
@@ -177,8 +191,6 @@ p2 <- plot_transfers2(
   pt_to_mt_col          = unname(cols["pt_to_mt"]),
   unidentified_col      = unname(cols["unidentified"])
 )
-if (inherits(p2, c("gg", "ggplot", "grob", "gtable"))) print(p2)
-circlize::circos.clear()
-dev.off()
+save_custom_plot(p2, "transfers_plot2", plot_format, circ_width, circ_height, plot_dpi)
 
 cat("[TRANSGENOMES] Analysis, table, and plots generated successfully for ", sample_id, "\n", sep = "")
