@@ -14,6 +14,7 @@ process PI_DIVERSITY {
     path "${organelle}_pi_sliding_window.tsv", optional: true, emit: sliding_window_tsv
     path "${organelle}_pi_gene_windows.tsv",   optional: true, emit: gene_windows_tsv
     path "${organelle}_pi_*.*",                optional: true, emit: plots
+    path "per_gene_sliding_windows",           optional: true, emit: per_gene_plots
 
     script:
     def samples_arg  = sample_ids.collect { "\"${it}\"" }.join(' ')
