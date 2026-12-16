@@ -92,11 +92,11 @@ get_functional_category <- function(gene_name, organelle_type = "plastome") {
 normalize_name <- function(header) {
   header_clean <- gsub("^>", "", header)
   if (grepl("gene=", header_clean, ignore.case = TRUE)) {
-    m <- sub(".*gene=([^\\s]+).*", "\\1", header_clean, ignore.case = TRUE)
+    m <- sub(".*gene=([^[:space:]]+).*", "\\1", header_clean, ignore.case = TRUE)
     return(tolower(gsub("[^a-zA-Z0-9]", "", m)))
   }
 
-  parts <- unlist(strsplit(header_clean, "[_\\s\\[\\]()]+"))
+  parts <- unlist(strsplit(header_clean, "[_[:space:]\\[\\]()]+"))
   parts <- parts[parts != ""]
   known_patterns <- c("nad", "cox", "cob", "atp", "psa", "psb", "pet", "rpo",
                       "rps", "rpl", "rrn", "trn", "ccm", "sdh", "matr", "matk",
@@ -116,15 +116,17 @@ prepare_coding_seq <- function(dna_seq, code) {
   n <- nchar(dna_seq)
   if (n < 6L || (n %% 3L != 0L)) return(NULL)
 
-  # Strip terminal stop codon if present
   last_codon <- substr(dna_seq, n - 2L, n)
   if (last_codon %in% c("TAA", "TAG", "TGA")) {
     dna_seq <- substr(dna_seq, 1L, n - 3L)
   }
   if (nchar(dna_seq) < 3L) return(NULL)
 
-  aa_vec <- suppressWarnings(seqinr::translate(seqinr::s2c(dna_seq), numcode = code, ambiguous = TRUE))
-  if (any(aa_vec == "*")) return(NULL)
+  aa_vec <- suppressWarnings(tryCatch(
+    seqinr::translate(seqinr::s2c(dna_seq), numcode = code, ambiguous = TRUE),
+    error = function(e) NULL
+  ))
+  if (is.null(aa_vec) || any(aa_vec == "*")) return(NULL)
 
   list(dna = dna_seq, aa = paste(aa_vec, collapse = ""), len = nchar(dna_seq))
 }
@@ -143,18 +145,25 @@ codon_align_pair <- function(ref_entry, qry_entry, ref_name, qry_name, threads =
     stdout = tmp_aln,
     stderr = FALSE
   )
-  if (status != 0L || !file.exists(tmp_aln) || is.na(file.info(tmp_aln)$size) \vert{}\vert{} file.info(tmp_aln)$size == 0) {
+  if (
+    status != 0L ||
+    !file.exists(tmp_aln) ||
+    is.na(file.info(tmp_aln)$size) ||
+    file.info(tmp_aln)$size == 0
+  ) {
     return(NULL)
   }
 
-  aln_aa <- tryCatch(read.fasta(tmp_aln, seqtype = "AA", as.string = TRUE, forceDNAtolower = FALSE),
-                     error = function(e) NULL)
+  aln_aa <- tryCatch(
+    read.fasta(tmp_aln, seqtype = "AA", as.string = TRUE, forceDNAtolower = FALSE),
+    error = function(e) NULL
+  )
   if (is.null(aln_aa) || !(ref_name %in% names(aln_aa)) || !(qry_name %in% names(aln_aa))) {
     return(NULL)
   }
 
   back_translate <- function(aa_aligned, dna_str) {
-    aa_chars <- strsplit(toupper(as.character(aa_aligned)), "", fixed = TRUE)[[1L]]
+    aa_chars <- strsplit(toupper(as.character(aa_aligned)[1L]), "", fixed = TRUE)[[1L]]
     n_codons <- nchar(dna_str) / 3L
     if (sum(aa_chars != "-") != n_codons) return(NULL)
 
@@ -172,8 +181,8 @@ codon_align_pair <- function(ref_entry, qry_entry, ref_name, qry_name, threads =
     paste(out, collapse = "")
   }
 
-  ref_dna_aln <- back_translate(aln_aa[[ref_name]][[1L]], ref_entry$dna)
-  qry_dna_aln <- back_translate(aln_aa[[qry_name]][[1L]], qry_entry$dna)
+  ref_dna_aln <- back_translate(aln_aa[[ref_name]], ref_entry$dna)
+  qry_dna_aln <- back_translate(aln_aa[[qry_name]], qry_entry$dna)
   if (is.null(ref_dna_aln) || is.null(qry_dna_aln) || nchar(ref_dna_aln) != nchar(qry_dna_aln)) {
     return(NULL)
   }
@@ -182,7 +191,6 @@ codon_align_pair <- function(ref_entry, qry_entry, ref_name, qry_name, threads =
   tryCatch(read.alignment(file = tmp_dna, format = "fasta"), error = function(e) NULL)
 }
 
-# --- Load CDS per sample (choose best valid single copy per gene) ---
 sample_data <- list()
 all_genes   <- character(0)
 
@@ -211,7 +219,6 @@ for (i in seq_along(samples)) {
       next
     }
 
-    # Deterministically keep longest valid copy if duplicated (e.g. IR copies)
     if (is.null(genes_list[[g_name]]) || entry$len > genes_list[[g_name]]$len) {
       genes_list[[g_name]] <- entry
     }
@@ -257,7 +264,7 @@ for (gene in all_genes) {
     }
 
     kaks_res <- suppressWarnings(tryCatch(kaks(aln_obj), error = function(e) NULL))
-    if (is.null(kaks_res) || !is.list(kaks_res) || is.null(kaks_res$ka) \vert{}\vert{} is.null(kaks_res$ks)) {
+    if (is.null(kaks_res) || !is.list(kaks_res) || is.null(kaks_res$ka) || is.null(kaks_res$ks)) {
       ka_row[[s]] <- NA_real_; ks_row[[s]] <- NA_real_; kaks_row[[s]] <- NA_real_
       next
     }
@@ -265,7 +272,6 @@ for (gene in all_genes) {
     ka_val <- as.numeric(kaks_res$ka)[1L]
     ks_val <- as.numeric(kaks_res$ks)[1L]
 
-    # seqinr::kaks uses 9.999999 as sentinel for saturated / undefined distance
     if (is.na(ka_val) || is.na(ks_val) || !is.finite(ka_val) || !is.finite(ks_val) ||
         ka_val < 0 || ks_val < 0 || ka_val >= 9.99 || ks_val >= 9.99) {
       ka_row[[s]] <- NA_real_; ks_row[[s]] <- NA_real_; kaks_row[[s]] <- NA_real_
