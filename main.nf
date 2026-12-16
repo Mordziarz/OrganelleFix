@@ -8,6 +8,7 @@ include { SSR_ANALYSIS; SSR_SUMMARY }         from './modules/ssr_analysis'
 include { REPEATS_ANALYSIS; REPEATS_SUMMARY } from './modules/repeats_analysis'
 include { KAKS_ANALYSIS }                     from './modules/kaks_analysis'
 include { PI_DIVERSITY }                      from './modules/pi_diversity'
+include { IR_BOUNDARIES; IR_SUMMARY }         from './modules/ir_boundaries'
 include { PHYLOGENY }                         from './modules/phylogeny'
 
 workflow {
@@ -24,7 +25,7 @@ workflow {
         error "Input file not found: '${p}' (checked '${f}' and '${projFile}')."
     }
 
-    def valid_modules = ['qc', 'rscu', 'transgenomes', 'ssr', 'repeats', 'kaks', 'pi', 'phylogeny']
+    def valid_modules = ['qc', 'rscu', 'transgenomes', 'ssr', 'repeats', 'kaks', 'pi', 'ir', 'phylogeny']
     def selected_modules = [] as Set
 
     if (params.qc_only) {
@@ -47,6 +48,7 @@ workflow {
         if (params.run_repeats)      selected_modules << 'repeats'
         if (params.run_kaks)         selected_modules << 'kaks'
         if (params.run_pi)           selected_modules << 'pi'
+        if (params.run_ir)           selected_modules << 'ir'
         if (params.run_phylogeny)    selected_modules << 'phylogeny'
     }
 
@@ -60,7 +62,7 @@ workflow {
         samples_table : ${samples_table_file}
         outdir        : ${params.outdir}
         modules       : ${selected_modules.toList().sort().join(', ')}
-        plot_format   : ${params.plot_format} (${params.plot_width}x${params.plot_height},${params.plot_dpi} dpi)
+        plot_format   : ${params.plot_format} (${params.plot_width}x${params.plot_height}, ${params.plot_dpi} dpi)
         plot_colors   : ${plot_colors_file}
         ==============================================
         """.stripIndent()
@@ -155,6 +157,14 @@ workflow {
             .groupTuple(by: 0)
 
         REPEATS_SUMMARY(ch_repeats_grouped, ch_plot_colors, ch_samples_table)
+    }
+
+    if ('ir' in selected_modules) {
+        ch_plastome_ir = PREPARE_GENOME.out.genome_data
+            .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
+
+        IR_BOUNDARIES(ch_plastome_ir)
+        IR_SUMMARY(IR_BOUNDARIES.out.sample_tsv.collect(), ch_plot_colors, ch_samples_table)
     }
 
     if ('kaks' in selected_modules || 'pi' in selected_modules || 'phylogeny' in selected_modules) {

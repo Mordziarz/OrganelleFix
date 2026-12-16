@@ -27,3 +27,8 @@ pi,normal,#3B7EA1
 pi,hotspot,#D95F02
 pi,mean_line,#333333
 pi,threshold_line,#B22222
+ir,LSC,#4E79A7
+ir,IRb,#F28E2B
+ir,SSC,#59A14F
+ir,IRa,#E15759
+ir,No_IR,#999999
