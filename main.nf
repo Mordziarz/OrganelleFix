@@ -14,14 +14,38 @@ workflow {
         error "Missing required parameter: --samples_table."
     }
 
+    def valid_modules = ['qc', 'rscu', 'transgenomes', 'ssr', 'repeats', 'kaks', 'phylogeny']
+    def selected_modules = [] as Set
+
+    if (params.qc_only) {
+        selected_modules = ['qc'] as Set
+    } else if (params.modules && params.modules.toString().trim().toLowerCase() != 'all') {
+        selected_modules = params.modules.toString()
+            .split(',')
+            .collect { it.trim().toLowerCase() }
+            .findAll { it } as Set
+
+        def unknown = selected_modules - valid_modules
+        if (unknown) {
+            error "Unknown module(s) in --modules: ${unknown.join(', ')}. Valid options: ${valid_modules.join(', ')} or 'all'."
+        }
+    } else {
+        if (params.run_qc)           selected_modules << 'qc'
+        if (params.run_rscu)         selected_modules << 'rscu'
+        if (params.run_transgenomes) selected_modules << 'transgenomes'
+        if (params.run_ssr)          selected_modules << 'ssr'
+        if (params.run_repeats)      selected_modules << 'repeats'
+        if (params.run_kaks)         selected_modules << 'kaks'
+        if (params.run_phylogeny)    selected_modules << 'phylogeny'
+    }
+
     log.info """\
         ==============================================
         OrganelleFix v${workflow.manifest.version}
         ==============================================
         samples_table : ${params.samples_table}
         outdir        : ${params.outdir}
-        mode          : ${params.qc_only ? 'QC ONLY (--qc_only)' : 'FULL / MODULAR'}
-        modules       : qc=${params.run_qc || params.qc_only}, rscu=${!params.qc_only && params.run_rscu}, transgenomes=${!params.qc_only && params.run_transgenomes}, ssr=${!params.qc_only && params.run_ssr}, repeats=${!params.qc_only && params.run_repeats}, kaks=${!params.qc_only && params.run_kaks}, phylogeny=${!params.qc_only && params.run_phylogeny}
+        modules       : ${selected_modules.toList().sort().join(', ')}
         plot_format   : ${params.plot_format} (${params.plot_width}x${params.plot_height}, ${params.plot_dpi} dpi)
         plot_colors   : ${params.plot_colors}
         ==============================================
@@ -63,7 +87,7 @@ workflow {
 
     PREPARE_GENOME(input_ch)
 
-    if (params.run_qc || params.qc_only) {
+    if ('qc' in selected_modules) {
         GENOME_QC(PREPARE_GENOME.out.genome_data)
 
         ch_qc_grouped = GENOME_QC.out.qc_files
@@ -72,58 +96,56 @@ workflow {
         QC_SUMMARY(ch_qc_grouped, ch_plot_colors)
     }
 
-    if (!params.qc_only) {
+    if ('rscu' in selected_modules) {
+        ch_all_cds = PREPARE_GENOME.out.genome_data
+            .map { meta, genome, cds, bed ->
+                tuple("${meta.sample_id}_${meta.organelle}", cds)
+            }
+            .toList()
+            .filter { list -> list.size() > 0 }
+            .map { list ->
+                def sorted = list.sort { it[0] }
+                tuple(sorted.collect { it[0] }, sorted.collect { it[1] })
+            }
 
-        // 4a. RSCU analysis
-        if (params.run_rscu) {
-            ch_all_cds = PREPARE_GENOME.out.genome_data
-                .map { meta, genome, cds, bed ->
-                    tuple("${meta.sample_id}_${meta.organelle}", cds)
-                }
-                .toList()
-                .filter { list -> list.size() > 0 }
-                .map { list ->
-                    def sorted = list.sort { it[0] }
-                    tuple(sorted.collect { it[0] }, sorted.collect { it[1] })
-                }
+        RSCU_ANALYSIS(ch_all_cds)
+    }
 
-            RSCU_ANALYSIS(ch_all_cds)
-        }
+    if ('transgenomes' in selected_modules) {
+        ch_transgenomes_input = PREPARE_GENOME.out.genome_data
+            .map { meta, genome, cds, bed -> tuple(meta.sample_id, meta.organelle, genome, bed) }
+            .groupTuple(by: 0)
+            .filter { sample_id, organelles, genomes, beds ->
+                organelles.contains('plastome') && organelles.contains('mitogenome')
+            }
+            .map { sample_id, organelles, genomes, beds ->
+                def pt_idx = organelles.indexOf('plastome')
+                def mt_idx = organelles.indexOf('mitogenome')
+                tuple(sample_id, genomes[mt_idx], beds[mt_idx], genomes[pt_idx], beds[pt_idx])
+            }
 
-        if (params.run_transgenomes) {
-            ch_transgenomes_input = PREPARE_GENOME.out.genome_data
-                .map { meta, genome, cds, bed -> tuple(meta.sample_id, meta.organelle, genome, bed) }
-                .groupTuple(by: 0)
-                .filter { sample_id, organelles, genomes, beds ->
-                    organelles.contains('plastome') && organelles.contains('mitogenome')
-                }
-                .map { sample_id, organelles, genomes, beds ->
-                    def pt_idx = organelles.indexOf('plastome')
-                    def mt_idx = organelles.indexOf('mitogenome')
-                    tuple(sample_id, genomes[mt_idx], beds[mt_idx], genomes[pt_idx], beds[pt_idx])
-                }
+        TRANSGENOMES(ch_transgenomes_input, ch_plot_colors)
+    }
 
-            TRANSGENOMES(ch_transgenomes_input, ch_plot_colors)
-        }
+    if ('ssr' in selected_modules) {
+        SSR_ANALYSIS(PREPARE_GENOME.out.genome_data)
 
-        if (params.run_ssr) {
-            SSR_ANALYSIS(PREPARE_GENOME.out.genome_data)
+        ch_ssr_grouped = SSR_ANALYSIS.out.sample_csv
+            .groupTuple(by: 0)
 
-            ch_ssr_grouped = SSR_ANALYSIS.out.sample_csv
-                .groupTuple(by: 0)
+        SSR_SUMMARY(ch_ssr_grouped, ch_plot_colors, ch_samples_table)
+    }
 
-            SSR_SUMMARY(ch_ssr_grouped, ch_plot_colors, ch_samples_table)
-        }
+    if ('repeats' in selected_modules) {
+        REPEATS_ANALYSIS(PREPARE_GENOME.out.genome_data)
 
-        if (params.run_repeats) {
-            REPEATS_ANALYSIS(PREPARE_GENOME.out.genome_data)
+        ch_repeats_grouped = REPEATS_ANALYSIS.out.sample_csv
+            .groupTuple(by: 0)
 
-            ch_repeats_grouped = REPEATS_ANALYSIS.out.sample_csv
-                .groupTuple(by: 0)
+        REPEATS_SUMMARY(ch_repeats_grouped, ch_plot_colors, ch_samples_table)
+    }
 
-            REPEATS_SUMMARY(ch_repeats_grouped, ch_plot_colors, ch_samples_table)
-        }
-
+    if ('kaks' in selected_modules || 'phylogeny' in selected_modules) {
         ch_plastome_cds = PREPARE_GENOME.out.genome_data
             .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
             .map { meta, genome, cds, bed -> tuple(meta.sample_id, cds) }
@@ -146,14 +168,14 @@ workflow {
 
         ch_organelle_cds = ch_plastome_cds.mix(ch_mitogenome_cds)
 
-        if (params.run_kaks) {
+        if ('kaks' in selected_modules) {
             ch_kaks_input = ch_organelle_cds
                 .filter { organelle, sample_ids, cds_files -> sample_ids.size() >= 2 }
 
             KAKS_ANALYSIS(ch_kaks_input, ch_plot_colors, ch_samples_table)
         }
 
-        if (params.run_phylogeny) {
+        if ('phylogeny' in selected_modules) {
             ch_phylo_input = ch_organelle_cds
                 .filter { organelle, sample_ids, cds_files -> sample_ids.size() >= 3 }
 
