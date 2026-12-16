@@ -7,6 +7,7 @@ include { TRANSGENOMES }                      from './modules/transgenomes'
 include { SSR_ANALYSIS; SSR_SUMMARY }         from './modules/ssr_analysis'
 include { REPEATS_ANALYSIS; REPEATS_SUMMARY } from './modules/repeats_analysis'
 include { KAKS_ANALYSIS }                     from './modules/kaks_analysis'
+include { PI_DIVERSITY }                      from './modules/pi_diversity'
 include { PHYLOGENY }                         from './modules/phylogeny'
 
 workflow {
@@ -23,7 +24,7 @@ workflow {
         error "Input file not found: '${p}' (checked '${f}' and '${projFile}')."
     }
 
-    def valid_modules = ['qc', 'rscu', 'transgenomes', 'ssr', 'repeats', 'kaks', 'phylogeny']
+    def valid_modules = ['qc', 'rscu', 'transgenomes', 'ssr', 'repeats', 'kaks', 'pi', 'phylogeny']
     def selected_modules = [] as Set
 
     if (params.qc_only) {
@@ -45,6 +46,7 @@ workflow {
         if (params.run_ssr)          selected_modules << 'ssr'
         if (params.run_repeats)      selected_modules << 'repeats'
         if (params.run_kaks)         selected_modules << 'kaks'
+        if (params.run_pi)           selected_modules << 'pi'
         if (params.run_phylogeny)    selected_modules << 'phylogeny'
     }
 
@@ -58,7 +60,7 @@ workflow {
         samples_table : ${samples_table_file}
         outdir        : ${params.outdir}
         modules       : ${selected_modules.toList().sort().join(', ')}
-        plot_format   : ${params.plot_format} (${params.plot_width}x${params.plot_height}, ${params.plot_dpi} dpi)
+        plot_format   : ${params.plot_format} (${params.plot_width}x${params.plot_height},${params.plot_dpi} dpi)
         plot_colors   : ${plot_colors_file}
         ==============================================
         """.stripIndent()
@@ -155,7 +157,7 @@ workflow {
         REPEATS_SUMMARY(ch_repeats_grouped, ch_plot_colors, ch_samples_table)
     }
 
-    if ('kaks' in selected_modules || 'phylogeny' in selected_modules) {
+    if ('kaks' in selected_modules || 'pi' in selected_modules || 'phylogeny' in selected_modules) {
         ch_plastome_cds = PREPARE_GENOME.out.genome_data
             .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
             .map { meta, genome, cds, bed -> tuple(meta.sample_id, cds) }
@@ -183,6 +185,13 @@ workflow {
                 .filter { organelle, sample_ids, cds_files -> sample_ids.size() >= 2 }
 
             KAKS_ANALYSIS(ch_kaks_input, ch_plot_colors, ch_samples_table)
+        }
+
+        if ('pi' in selected_modules) {
+            ch_pi_input = ch_organelle_cds
+                .filter { organelle, sample_ids, cds_files -> sample_ids.size() >= 2 }
+
+            PI_DIVERSITY(ch_pi_input, ch_plot_colors)
         }
 
         if ('phylogeny' in selected_modules) {

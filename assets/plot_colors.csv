@@ -1,9 +1,12 @@
 module,category,color
-qc_status,OK,#2B9348
-qc_status,INFO,#4EA8DE
-qc_status,WARNING,#F4A261
-qc_status,ERROR,#D62828
-qc_status,ABSENT,#E9ECEF
+qc,PASS,#2E8B57
+qc,WARN,#E69F00
+qc,FAIL,#D55E00
+transgenomes,mt_sector,#FFA500
+transgenomes,pt_sector,#006400
+transgenomes,mt_to_pt,#FF3030
+transgenomes,pt_to_mt,#1E90FF
+transgenomes,unidentified,#CCCCCC
 ssr,Mono,#E41A1C
 ssr,Di,#377EB8
 ssr,Tri,#4DAF4A
@@ -18,8 +21,9 @@ kaks,Purifying (Ka/Ks < 0.5),#1874CD
 kaks,Relaxed purifying (0.5 <= Ka/Ks < 1.0),#FFC125
 kaks,Neutral (Ka/Ks = 1.0),#999999
 kaks,Positive (Ka/Ks > 1.0),#EE2C2C
-transgenomes,mt_sector,#FFA500
-transgenomes,pt_sector,#006400
-transgenomes,mt_to_pt,#FF3030
-transgenomes,pt_to_mt,#1E90FF
-transgenomes,unidentified,#CCCCCC
+phylogeny,branch,#2C3E50
+phylogeny,bootstrap,#B22222
+pi,normal,#3B7EA1
+pi,hotspot,#D95F02
+pi,mean_line,#333333
+pi,threshold_line,#B22222
