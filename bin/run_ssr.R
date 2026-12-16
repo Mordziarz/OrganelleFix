@@ -1,168 +1,196 @@
 #!/usr/bin/env Rscript
 
-library(data.table)
+suppressPackageStartupMessages({
+  library(data.table)
+})
 
 args <- commandArgs(trailingOnly = TRUE)
 
-parse_arg <- function(flag, args) {
+parse_arg <- function(flag, default = NULL) {
   idx <- which(args == flag)
-  if (length(idx) > 0) return(args[idx + 1])
-  return(NULL)
+  if (length(idx) > 0L && idx[1L] < length(args)) return(args[idx[1L] + 1L])
+  default
 }
 
-fasta_file <- parse_arg("--fasta", args)
-gff_file <- parse_arg("--gff", args)
-sample_id <- parse_arg("--sample-id", args)
+fasta_file <- parse_arg("--fasta")
+gff_file   <- parse_arg("--gff")
+sample_id  <- parse_arg("--sample-id", "sample")
 
-analyze_ssr_final <- function(fasta_path, 
-                            min_reps = c(Mono=12, Di=6, Tri=4, Tetra=3, Penta=3, Hexa=3)) {
-  
-  lines <- readLines(fasta_path)
+min_reps <- c(
+  Mono  = as.integer(parse_arg("--min-mono", "12")),
+  Di    = as.integer(parse_arg("--min-di", "6")),
+  Tri   = as.integer(parse_arg("--min-tri", "4")),
+  Tetra = as.integer(parse_arg("--min-tetra", "3")),
+  Penta = as.integer(parse_arg("--min-penta", "3")),
+  Hexa  = as.integer(parse_arg("--min-hexa", "3"))
+)
+
+if (is.null(fasta_file) || !file.exists(fasta_file)) {
+  stop("FASTA file not found: ", fasta_file, call. = FALSE)
+}
+
+empty_ssr_dt <- function() {
+  data.table(
+    ID = character(),
+    Class = character(),
+    Base = character(),
+    Start = integer(),
+    End = integer(),
+    Len = integer(),
+    Count = integer(),
+    SSR = character(),
+    Gene_Context = character()
+  )
+}
+
+analyze_ssr_fast <- function(fasta_path, min_reps) {
+  lines <- readLines(fasta_path, warn = FALSE)
   header_indices <- grep("^>", lines)
-  if(length(header_indices) == 0) return(data.table())
-  
+  if (length(header_indices) == 0L) return(empty_ssr_dt()[, !"Gene_Context"])
+
+  class_names <- c("Mono", "Di", "Tri", "Tetra", "Penta", "Hexa")
   all_results <- list()
-  
-  for (h in 1:length(header_indices)) {
+  res_idx <- 0L
+
+  for (h in seq_along(header_indices)) {
     start_idx <- header_indices[h]
-    end_idx <- ifelse(h < length(header_indices), header_indices[h+1] - 1, length(lines))
-    
-    raw_id <- sub("^>", "", lines[start_idx])
-    id <- strsplit(raw_id, "\\s+")[[1]][1]
-    
-    full_seq <- paste(lines[(start_idx + 1):end_idx], collapse = "")
-    n <- nchar(full_seq)
-    
+    end_idx   <- if (h < length(header_indices)) header_indices[h + 1L] - 1L else length(lines)
+    if (start_idx >= end_idx) next
+
+    raw_id   <- sub("^>", "", lines[start_idx])
+    seq_id   <- strsplit(trimws(raw_id), "\\s+")[[1L]][1L]
+    full_seq <- toupper(paste(lines[(start_idx + 1L):end_idx], collapse = ""))
+    n        <- nchar(full_seq)
+    if (n == 0L) next
+
     for (m_len in 1:6) {
-      class_name <- c("Mono", "Di", "Tri", "Tetra", "Penta", "Hexa")[m_len]
-      req_reps <- min_reps[class_name]
-      
-      max_start <- n - (req_reps * m_len) + 1
-      if (max_start < 1) next
-      
-      for (i in 1:max_start) {
-        motif <- substr(full_seq, i, i + m_len - 1)
-        
-        count <- 1
-        while(TRUE) {
-          next_start <- i + (count * m_len)
-          next_end <- next_start + m_len - 1
-          if (next_end > n) break
-          if (substr(full_seq, next_start, next_end) == motif) {
-            count <- count + 1
-          } else {
-            break
-          }
-        }
-        
-        if (count >= req_reps) {
-          all_results[[length(all_results) + 1]] <- data.table(
-            ID = id,
-            Class = class_name,
-            Base = motif,
-            Start = i,
-            End = i + (count * m_len) - 1,
-            Len = count * m_len,
-            Count = count,
-            SSR = substr(full_seq, i, i + (count * m_len) - 1)
-          )
-        }
+      cls      <- class_names[m_len]
+      req_reps <- min_reps[[cls]]
+      if (is.na(req_reps) || req_reps < 2L || n < m_len * req_reps) next
+
+      pat <- sprintf("(?=(([ACGT]{%d})\\2{%d,}))", m_len, req_reps - 1L)
+      m   <- gregexpr(pat, full_seq, perl = TRUE)[[1L]]
+      if (length(m) == 1L && m[1L] == -1L) next
+
+      cap_start <- attr(m, "capture.start")[, 1L]
+      cap_len   <- attr(m, "capture.length")[, 1L]
+      motifs    <- substr(full_seq, cap_start, cap_start + m_len - 1L)
+
+      if (m_len > 1L) {
+        is_primitive <- !grepl("^(.+)\\1+$", motifs, perl = TRUE)
+        cap_start <- cap_start[is_primitive]
+        cap_len   <- cap_len[is_primitive]
+        motifs    <- motifs[is_primitive]
+      }
+      if (length(cap_start) == 0L) next
+
+      ends <- cap_start + cap_len - 1L
+      res_idx <- res_idx + 1L
+      all_results[[res_idx]] <- data.table(
+        ID        = seq_id,
+        Class     = cls,
+        Motif_Len = m_len,
+        Base      = motifs,
+        Start     = as.integer(cap_start),
+        End       = as.integer(ends),
+        Len       = as.integer(cap_len),
+        Count     = as.integer(cap_len / m_len),
+        SSR       = substr(full_seq, cap_start, ends)
+      )
+    }
+  }
+
+  if (res_idx == 0L) return(empty_ssr_dt()[, !"Gene_Context"])
+
+  dt <- rbindlist(all_results)
+  setorder(dt, ID, -Len, Motif_Len, Start)
+
+  kept_list <- list()
+  k_idx <- 0L
+
+  for (curr_id in unique(dt$ID)) {
+    sub_dt <- dt[ID == curr_id]
+    n_rows <- nrow(sub_dt)
+    starts <- sub_dt$Start
+    ends   <- sub_dt$End
+
+    keep_flags <- logical(n_rows)
+    kept_s <- integer(0)
+    kept_e <- integer(0)
+
+    for (i in seq_len(n_rows)) {
+      s_i <- starts[i]
+      e_i <- ends[i]
+      if (length(kept_s) == 0L || !any(kept_s <= e_i & kept_e >= s_i)) {
+        keep_flags[i] <- TRUE
+        kept_s <- c(kept_s, s_i)
+        kept_e <- c(kept_e, e_i)
       }
     }
+
+    k_idx <- k_idx + 1L
+    kept_list[[k_idx]] <- sub_dt[keep_flags]
   }
-  
-  if (length(all_results) == 0) return(data.table())
-  
-  dt <- rbindlist(all_results)
-  dt <- dt[order(ID, -Len)]
-  
-  final_dt <- data.table()
-  
-  for (current_id in unique(dt$ID)) {
-    subset_dt <- dt[ID == current_id]
-    kept <- data.table()
-    
-    while(nrow(subset_dt) > 0) {
-      top <- subset_dt[1]
-      kept <- rbind(kept, top)
-      subset_dt <- subset_dt[!(Start <= top$End & End >= top$Start)]
-    }
-    final_dt <- rbind(final_dt, kept)
-  }
-  
-  return(final_dt[order(ID, Start)])
+
+  final_dt <- rbindlist(kept_list)
+  setorder(final_dt, ID, Start)
+  final_dt[, Motif_Len := NULL]
+  final_dt
 }
 
-cat("Analyzing SSRs for sample:", sample_id, "\n")
-ssr_results <- analyze_ssr_final(fasta_file)
+cat(sprintf("[SSR] Analyzing sample %s (thresholds: %s)...\n",
+            sample_id, paste(names(min_reps), min_reps, sep = "=", collapse = ", ")))
 
-if (nrow(ssr_results) > 0 && !is.null(gff_file) && file.exists(gff_file)) {
-  cat("Parsing annotations and determining gene context...\n")
-  
-  bed_dt <- fread(gff_file, header = FALSE, fill = TRUE)
-  
-  if (ncol(bed_dt) >= 4) {
-    gff3_genes <- data.table(
-      ID = as.character(bed_dt$V1), 
-      Name = as.character(bed_dt$V4), 
-      start = as.numeric(bed_dt$V2), 
-      end = as.numeric(bed_dt$V3)
-    )
+ssr_results <- analyze_ssr_fast(fasta_file, min_reps)
+
+if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && file.info(gff_file)$size > 0) {
+  bed_dt <- tryCatch(
+    fread(gff_file, sep = "\t", header = FALSE, quote = "", fill = TRUE, showProgress = FALSE),
+    error = function(e) data.table()
+  )
+
+  if (nrow(bed_dt) > 0L && ncol(bed_dt) >= 4L) {
+    gff_genes <- data.table(
+      ID    = as.character(bed_dt$V1),
+      Name  = as.character(bed_dt$V4),
+      start = suppressWarnings(as.numeric(bed_dt$V2)) + 1,
+      end   = suppressWarnings(as.numeric(bed_dt$V3))
+    )[!is.na(start) & !is.na(end)]
   } else {
-    gff3_genes <- data.table(ID = character(0), Name = character(0), start = numeric(0), end = numeric(0))
+    gff_genes <- data.table(ID = character(), Name = character(), start = numeric(), end = numeric())
   }
-  
-  get_gene_context <- function(start_pos, end_pos, seq_id, gff_subset) {
+
+  get_gene_context <- function(start_pos, end_pos, seq_ids, gff_subset) {
     res <- character(length(start_pos))
-    
+    if (nrow(gff_subset) == 0L) return(rep("Not Provided", length(start_pos)))
+
     for (i in seq_along(start_pos)) {
       s <- min(start_pos[i], end_pos[i])
       e <- max(start_pos[i], end_pos[i])
-      curr_id <- as.character(seq_id[i])
-      
-      if (is.na(s) || is.na(e)) {
-        res[i] <- NA
-        next
-      }
-      
-      chr_genes <- gff_subset[ID == curr_id]
-      if (nrow(chr_genes) == 0) {
-        res[i] <- "Intergenic (Unknown - Unknown)"
-        next
-      }
-      
+      chr_genes <- gff_subset[ID == as.character(seq_ids[i])]
+      if (nrow(chr_genes) == 0L) chr_genes <- gff_subset
+
       overlapped <- chr_genes[start <= e & end >= s]
-      
-      if (nrow(overlapped) > 0) {
+      if (nrow(overlapped) > 0L) {
         res[i] <- paste(unique(overlapped$Name), collapse = ", ")
       } else {
-        left_genes <- chr_genes[end < s]
-        if (nrow(left_genes) > 0) {
-          closest_left <- left_genes[which.max(end)]
-          left_gen_name <- closest_left$Name
-        } else {
-          left_gen_name <- "Start"
-        }
-        
+        left_genes  <- chr_genes[end < s]
         right_genes <- chr_genes[start > e]
-        if (nrow(right_genes) > 0) {
-          closest_right <- right_genes[which.min(start)]
-          right_gen_name <- closest_right$Name
-        } else {
-          right_gen_name <- "End"
-        }
-        
-        res[i] <- paste0("Intergenic (", left_gen_name, " - ", right_gen_name, ")")
+        left_name   <- if (nrow(left_genes) > 0L) left_genes[which.max(end)]$Name else "Start"
+        right_name  <- if (nrow(right_genes) > 0L) right_genes[which.min(start)]$Name else "End"
+        res[i] <- paste0("Intergenic (", left_name, " - ", right_name, ")")
       }
     }
-    return(res)
+    res
   }
-  
-  ssr_results[, Gene_Context := get_gene_context(Start, End, ID, gff3_genes)]
-} else {
+
+  ssr_results[, Gene_Context := get_gene_context(Start, End, ID, gff_genes)]
+} else if (nrow(ssr_results) > 0L) {
   ssr_results[, Gene_Context := "Not Provided"]
+} else {
+  ssr_results <- empty_ssr_dt()
 }
 
 out_name <- paste0(sample_id, "_ssr_results.csv")
-write.csv2(ssr_results, out_name, row.names = FALSE)
-cat("SSR analysis and context mapping completed successfully. Results saved to:", out_name, "\n")
+fwrite(ssr_results, out_name, sep = ",", na = "NA")
+cat(sprintf("[SSR] Completed %s: %d SSRs saved to %s\n", sample_id, nrow(ssr_results), out_name))
