@@ -137,15 +137,8 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
       if (nrow(exonic) > 0L) {
         exons_dt <- exonic
         spans_dt <- genes
-
-        n_cds  <- uniqueN(exonic[ftype == "cds", .(chr, name, strand)])
-        n_trna <- nrow(exonic[ftype == "trna"])
-        n_rrna <- nrow(exonic[ftype == "rrna"])
       } else {
         exons_dt <- bed_dt
-        n_cds  <- nrow(bed_dt[!(category %in% c("Transfer RNA", "Ribosomal RNA"))])
-        n_trna <- nrow(bed_dt[category == "Transfer RNA"])
-        n_rrna <- nrow(bed_dt[category == "Ribosomal RNA"])
       }
 
       if (nrow(genes) > 0L) {
@@ -170,6 +163,10 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
 
       label_dt <- unique(label_dt[, .(chr, start, end, name, category, color)], by = c("chr", "start", "end", "name"))
       setorder(label_dt, chr, start, end)
+
+      n_cds  <- nrow(label_dt[!(category %in% c("Transfer RNA", "Ribosomal RNA"))])
+      n_trna <- nrow(label_dt[category == "Transfer RNA"])
+      n_rrna <- nrow(label_dt[category == "Ribosomal RNA"])
     }
   }
 }
@@ -335,36 +332,23 @@ if (nrow(label_dt) > 0L) {
   )
 }
 
-# Track 2: Genes (+ strand outer half, - strand inner half, with intron connectors)
+# Track 2: Genes (+ strand outer half, - strand inner half, with kb axis drawn ON TOP)
 exons_df <- if (nrow(exons_dt) > 0L) as.data.frame(exons_dt) else data.frame()
 spans_df <- if (nrow(spans_dt) > 0L) as.data.frame(spans_dt) else data.frame()
 
 circlize::circos.track(
-  ylim         = c(-1, 1),
-  track.height = 0.14,
+  ylim         = c(-1.32, 1.0),
+  track.height = 0.16,
   bg.border    = NA,
   panel.fun    = function(x, y) {
     chr_i <- circlize::CELL_META$sector.index
     xlim  <- circlize::CELL_META$xlim
 
-    circlize::circos.lines(xlim, c(0, 0), col = "grey35", lwd = 0.9)
-
-    step_kb <- if (total_bp >= 400000) 50000 else if (total_bp >= 200000) 25000 else 10000
-    at_pos  <- seq(0, xlim[2], by = step_kb)
-    circlize::circos.axis(
-      h                 = "bottom",
-      major.at          = at_pos,
-      labels            = paste0(round(at_pos / 1000), "k"),
-      labels.cex        = 0.48,
-      col               = "grey45",
-      labels.col        = "grey30",
-      major.tick.length = 0.12
-    )
-
+    # 1. Intron connectors & exon bars first
     if (nrow(spans_df) > 0L) {
       sp_chr <- spans_df[spans_df$chr == chr_i, , drop = FALSE]
       if (nrow(sp_chr) > 0L) {
-        y_mid <- ifelse(sp_chr$strand == "-", -0.48, 0.48)
+        y_mid <- ifelse(sp_chr$strand == "-", -0.45, 0.49)
         circlize::circos.segments(sp_chr$start, y_mid, sp_chr$end, y_mid, col = sp_chr$color, lwd = 0.7)
       }
     }
@@ -372,8 +356,8 @@ circlize::circos.track(
     if (nrow(exons_df) > 0L) {
       ex_chr <- exons_df[exons_df$chr == chr_i, , drop = FALSE]
       if (nrow(ex_chr) > 0L) {
-        ybot <- ifelse(ex_chr$strand == "-", -0.88, 0.08)
-        ytop <- ifelse(ex_chr$strand == "-", -0.08, 0.88)
+        ybot <- ifelse(ex_chr$strand == "-", -0.82, 0.08)
+        ytop <- ifelse(ex_chr$strand == "-", -0.08, 0.90)
         circlize::circos.rect(
           ex_chr$start, ybot, ex_chr$end, ytop,
           col    = ex_chr$color,
@@ -382,6 +366,28 @@ circlize::circos.track(
         )
       }
     }
+
+    # 2. Strand divider line & kb coordinate axis drawn AFTER genes so ticks/labels stay fully visible
+    circlize::circos.lines(xlim, c(0, 0), col = "grey30", lwd = 0.9)
+
+    step_kb <- if (total_bp >= 400000) 50000 else if (total_bp >= 200000) 25000 else 10000
+    at_pos  <- seq(0, xlim[2], by = step_kb)
+    if (length(at_pos) > 1L && nrow(sectors_df) == 1L && (xlim[2] - tail(at_pos, 1L)) < step_kb * 0.35) {
+      at_pos <- at_pos[-length(at_pos)]
+    }
+
+    circlize::circos.axis(
+      h                 = "bottom",
+      direction         = "outside",
+      major.at          = at_pos,
+      labels            = paste0(round(at_pos / 1000), "k"),
+      labels.cex        = 0.50,
+      col               = "grey35",
+      labels.col        = "#111111",
+      lwd               = 0.65,
+      major.tick.length = 0.10,
+      labels.niceFacing = TRUE
+    )
   }
 )
 

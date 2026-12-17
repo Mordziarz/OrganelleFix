@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 
-options(scipen = 999)
+options(scipen = 6)
 
 suppressPackageStartupMessages({
   library(metablastr)

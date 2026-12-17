@@ -179,3 +179,62 @@ df_bar <- df_wide_stats %>%
     prop  = if (sum(Count) > 0) Count / sum(Count) * 100 else 0,
     Label = paste0("n = ", Count, "\n(", round(prop, 1), "%)")
   )
+
+max_bar <- max(df_bar$Count, na.rm = TRUE)
+if (!is.finite(max_bar) || max_bar <= 0) max_bar <- 1
+
+pD <- ggplot(df_bar, aes(x = selection_type, y = Count, fill = selection_type)) +
+  geom_col(color = NA, width = 0.6) +
+  geom_text(aes(label = Label), hjust = -0.15, size = 3.5, fontface = "bold") +
+  scale_fill_manual(values = selection_colors, drop = FALSE) +
+  theme_bw(base_size = 11) +
+  labs(title = "", x = "Selection Category", y = "Number of Gene Comparisons") +
+  theme(
+    legend.position = "none",
+    axis.text.y = element_text(face = "bold"),
+    plot.margin = margin(0.8, 1.2, 0.8, 0.8, "cm")
+  ) +
+  scale_y_continuous(limits = c(0, max_bar * 1.25), expand = c(0, 0)) +
+  coord_flip()
+save_custom_plot(pD, paste0(organelle, "_kaks_selection"), plot_format, plot_width, plot_height, plot_dpi)
+
+valid_groups <- unique(df_wide_stats$Comparison_Group[df_wide_stats$Comparison_Group != "Unassigned"])
+if (length(valid_groups) >= 2L) {
+  stat_df <- df_wide_stats %>% filter(Comparison_Group %in% valid_groups)
+  grp_summary <- stat_df %>%
+    group_by(Comparison_Group) %>%
+    summarise(
+      n_comparisons = n(),
+      mean_kaks     = round(mean(Ka_Ks, na.rm = TRUE), 4),
+      sd_kaks       = round(sd(Ka_Ks, na.rm = TRUE), 4),
+      median_kaks   = round(median(Ka_Ks, na.rm = TRUE), 4),
+      .groups = "drop"
+    )
+
+  test_res <- tryCatch({
+    if (length(valid_groups) == 2L) {
+      wt <- wilcox.test(Ka_Ks ~ Comparison_Group, data = stat_df, exact = FALSE)
+      list(method = "Wilcoxon rank-sum", statistic = unname(wt$statistic), p_value = wt$p.value)
+    } else {
+      kt <- kruskal.test(Ka_Ks ~ Comparison_Group, data = stat_df)
+      list(method = "Kruskal-Wallis", statistic = unname(kt$statistic), p_value = kt$p.value)
+    }
+  }, error = function(e) list(method = "NA", statistic = NA_real_, p_value = NA_real_))
+
+  grp_summary$test_method    <- test_res$method
+  grp_summary$test_statistic <- round(as.numeric(test_res$statistic), 4)
+  grp_summary$p_value        <- signif(as.numeric(test_res$p_value), 4)
+  fwrite(grp_summary, paste0(organelle, "_kaks_group_stats.tsv"), sep = "\t")
+
+  pE <- ggplot(stat_df, aes(x = Comparison_Group, y = Ka_Ks, fill = Comparison_Group)) +
+    geom_boxplot(alpha = 0.7, outlier.shape = NA) +
+    geom_jitter(width = 0.15, alpha = 0.5, size = 1.8) +
+    geom_hline(yintercept = 1.0, linetype = "dashed", color = "firebrick2") +
+    theme_bw(base_size = 11) +
+    labs(title = "", x = "Comparison Group", y = "Ka/Ks ratio") +
+    theme(legend.position = "none")
+  save_custom_plot(pE, paste0(organelle, "_kaks_by_group"), plot_format, plot_width, plot_height, plot_dpi)
+}
+
+cat(sprintf("[KAKS_PLOT] Generated Ka/Ks plots and tidy table for %s (%d comparisons).\n",
+            organelle, nrow(df_wide_stats)))
