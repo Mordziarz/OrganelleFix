@@ -10,6 +10,7 @@ process PI_DIVERSITY {
 
     output:
     path "${organelle}_pi_diversity.tsv",                           emit: summary_tsv
+    path "${organelle}_pi_hotspots.tsv",           optional: true,  emit: hotspots_tsv
     path "${organelle}_pi_gene_windows.tsv",       optional: true,  emit: gene_windows_tsv
     path "${organelle}_pi_sliding_window_per_gene.*", optional: true, emit: overview_plot
     path "per_gene_sliding_windows",               optional: true,  emit: per_gene_plots

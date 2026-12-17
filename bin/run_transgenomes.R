@@ -48,10 +48,10 @@ plot_dpi     <- as.numeric(parse_arg("--plot-dpi", "300"))
 
 prepare_bed_df <- function(bed_path) {
   empty_df <- data.frame(
-    chrom = character(0),
-    start = numeric(0),
-    end   = numeric(0),
-    name  = character(0),
+    V1 = character(0),
+    V2 = numeric(0),
+    V3 = numeric(0),
+    V4 = character(0),
     stringsAsFactors = FALSE
   )
 
@@ -93,7 +93,7 @@ prepare_bed_df <- function(bed_path) {
   if (any(ftype == "gene")) {
     is_gene      <- ftype == "gene"
     gene_keys    <- paste(chrom[is_gene], s_val[is_gene], e_val[is_gene], sep = "|")
-    is_orphan_nc <- (ftype %in% c("rrna", "trna")) &
+    is_orphan_nc <- (ftype %in% c("cds", "rrna", "trna")) &
       !(paste(chrom, s_val, e_val, sep = "|") %in% gene_keys)
     keep_feat <- is_gene | is_orphan_nc
     chrom <- chrom[keep_feat]
@@ -104,10 +104,10 @@ prepare_bed_df <- function(bed_path) {
 
   valid_len <- e_val > s_val
   data.frame(
-    chrom = chrom[valid_len],
-    start = s_val[valid_len],
-    end   = e_val[valid_len],
-    name  = name[valid_len],
+    V1 = chrom[valid_len],
+    V2 = s_val[valid_len],
+    V3 = e_val[valid_len],
+    V4 = name[valid_len],
     stringsAsFactors = FALSE
   )
 }

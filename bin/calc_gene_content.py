@@ -10,6 +10,9 @@ import tempfile
 from collections import Counter, defaultdict
 from Bio import SeqIO
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gene_categories import classify_gene_category, get_category_order
+
 GENERIC_PLACEHOLDERS = {
     "unnamed", "na", "none", ".", "gene", "cds", "trna", "rrna",
     "exon", "intron", "misc_feature", "repeat_region", "source",
@@ -140,39 +143,6 @@ def classify_feature(gene_key, ftype):
     if ft == "trna" or gene_key.startswith("trn"):
         return "tRNA"
     return "CDS"
-
-
-def functional_group(gene_key, feat_class, organelle):
-    if feat_class == "rRNA":
-        return "Ribosomal RNA"
-    if feat_class == "tRNA":
-        return "Transfer RNA"
-
-    g = re.sub(r"[^a-z0-9]", "", gene_key)
-    org = organelle.lower()
-
-    if org in ("plastome", "chloroplast", "plastid", "cp"):
-        if re.match(r"^(psa|psb)", g) or g == "pbf1":
-            return "Photosystem I & II"
-        if re.match(r"^(pet|atp)", g) or g == "rbcl":
-            return "Cytochrome / ATP / Rubisco"
-        if re.match(r"^ndh", g):
-            return "NADH dehydrogenase"
-        if re.match(r"^(rps|rpl)", g):
-            return "Ribosomal proteins"
-        if re.match(r"^rpo", g):
-            return "RNA polymerase"
-        return "Other plastid CDS"
-
-    if re.match(r"^nad[0-9]", g):
-        return "Complex I (nad)"
-    if re.match(r"^(sdh|cob|cox|atp)", g):
-        return "Complexes II-V"
-    if re.match(r"^(rps|rpl)", g):
-        return "Ribosomal proteins"
-    if g.startswith("ccm"):
-        return "Cytochrome c biogenesis"
-    return "Other mito CDS"
 
 
 def filter_abutting_trna_introns(leaves):
@@ -491,9 +461,7 @@ def reconcile_loci_by_sequence(all_loci, n_samples, threads):
         return reconcile_log
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        # ------------------------------------------------------------------
         # Stage 1: Sequence-based bare tRNA -> trnX-NNN reconciliation
-        # ------------------------------------------------------------------
         ref_trnas = {}
         for loc in all_loci:
             if loc["fclass"] == "tRNA" and re.match(r"^trn[a-z]{1,2}-[acgu]{3}$", loc["gene_key"]):
@@ -566,9 +534,7 @@ def reconcile_loci_by_sequence(all_loci, n_samples, threads):
                     "introns_after": loc["n_introns"],
                 })
 
-        # ------------------------------------------------------------------
         # Stage 2: Orphan/synonym CDS & rRNA sequence reconciliation
-        # ------------------------------------------------------------------
         gene_samples = defaultdict(set)
         sample_gene_keys = defaultdict(set)
         for loc in all_loci:
@@ -644,9 +610,7 @@ def reconcile_loci_by_sequence(all_loci, n_samples, threads):
                     "introns_after": loc["n_introns"],
                 })
 
-        # ------------------------------------------------------------------
         # Stage 3: Sequence-based intron recovery for unsplit single-block loci
-        # ------------------------------------------------------------------
         spliced_intron_refs = {}
         for loc in all_loci:
             if loc["n_introns"] >= 1 and len(loc["spliced_seq"]) >= 45:
@@ -777,12 +741,13 @@ def main():
     all_keys = sorted(global_class.keys())
     canon_name = {k: final_votes[k].most_common(1)[0][0] if final_votes[k] else k for k in all_keys}
     canon_class = {k: global_class[k].most_common(1)[0][0] for k in all_keys}
-    canon_group = {k: functional_group(k, canon_class[k], args.organelle) for k in all_keys}
+    canon_group = {k: classify_gene_category(canon_name[k], args.organelle, canon_class[k]) for k in all_keys}
 
-    class_rank = {"CDS": 1, "rRNA": 2, "tRNA": 3}
+    cat_order = get_category_order(args.organelle)
+    cat_rank = {c: i for i, c in enumerate(cat_order)}
     ordered_keys = sorted(
         all_keys,
-        key=lambda k: (class_rank.get(canon_class[k], 9), canon_group[k], canon_name[k].lower())
+        key=lambda k: (cat_rank.get(canon_group[k], 99), canon_group[k], canon_name[k].lower())
     )
 
     long_rows = []

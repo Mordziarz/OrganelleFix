@@ -74,7 +74,7 @@ analyze_ssr_fast <- function(fasta_path, min_reps) {
 
       cap_start <- attr(m, "capture.start")[, 1L]
       cap_len   <- attr(m, "capture.length")[, 1L]
-      motifs    <- substr(full_seq, cap_start, cap_start + m_len - 1L)
+      motifs    <- substring(full_seq, cap_start, cap_start + m_len - 1L)
 
       if (m_len > 1L) {
         is_primitive <- !grepl("^(.+)\\1+$", motifs, perl = TRUE)
@@ -95,7 +95,7 @@ analyze_ssr_fast <- function(fasta_path, min_reps) {
         End       = as.integer(ends),
         Len       = as.integer(cap_len),
         Count     = as.integer(cap_len / m_len),
-        SSR       = substr(full_seq, cap_start, ends)
+        SSR       = substring(full_seq, cap_start, ends)
       )
     }
   }

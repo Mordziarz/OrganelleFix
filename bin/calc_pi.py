@@ -10,6 +10,9 @@ import sys
 from Bio import SeqIO
 from Bio.Seq import Seq
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gene_categories import classify_gene_category
+
 
 def parse_arguments():
     p = argparse.ArgumentParser(
@@ -46,78 +49,6 @@ def normalize_name(header):
 def extract_genomic_start(header):
     m = re.search(r"location=\[(\d+):", header)
     return int(m.group(1)) if m else None
-
-
-def get_functional_category(gene_name, organelle_type="plastome"):
-    gene = re.sub(r"[^a-zA-Z0-9]", "", gene_name).lower()
-    org = organelle_type.lower()
-
-    if gene.startswith("rrn"):
-        return "Ribosomal RNA"
-    if gene.startswith("trn"):
-        return "Transfer RNA"
-
-    if org in ("chloroplast", "plastid", "cp", "plastome"):
-        if re.match(r"^psa[a-z0-9]*$", gene):
-            return "Photosystem I"
-        if re.match(r"^psb[a-z0-9]*$", gene) or gene == "pbf1":
-            return "Photosystem II"
-        if re.match(r"^pet[a-z0-9]*$", gene):
-            return "Cytochrome b6f complex"
-        if gene == "rbcl":
-            return "Rubisco large subunit"
-        if re.match(r"^ndh[a-z0-9]*$", gene):
-            return "NADH dehydrogenase-like complex"
-        if re.match(r"^atp[a-z0-9]*$", gene):
-            return "ATP synthase"
-        if re.match(r"^rpo[a-z0-9]*$", gene):
-            return "RNA polymerase"
-        if re.match(r"^rps[a-z0-9]*$", gene):
-            return "Small ribosomal subunit"
-        if re.match(r"^rpl[a-z0-9]*$", gene):
-            return "Large ribosomal subunit"
-        if gene == "matk":
-            return "RNA processing and splicing"
-        if gene == "clpp":
-            return "Protein processing and degradation"
-        if gene == "accd":
-            return "Fatty acid biosynthesis"
-        if gene == "ccsa":
-            return "Cytochrome c biogenesis"
-        if gene == "cema":
-            return "Envelope membrane protein"
-        if gene == "infa":
-            return "Translation initiation"
-        if gene == "tufa":
-            return "Translation elongation"
-        if gene.startswith("ycf"):
-            return "Other plastid protein"
-        return "Other plastid genes"
-
-    if org in ("mitochondrion", "mitochondria", "mt", "mitogenome"):
-        if re.match(r"^nad[0-9]+[a-z]*$", gene):
-            return "Respiratory complex I"
-        if re.match(r"^sdh[a-z0-9]*$", gene):
-            return "Succinate dehydrogenase / complex II"
-        if re.match(r"^cob[0-9]*$", gene):
-            return "Cytochrome b / complex III"
-        if re.match(r"^cox[0-9]+$", gene):
-            return "Cytochrome c oxidase / complex IV"
-        if re.match(r"^atp[0-9]+$", gene):
-            return "ATP synthase"
-        if re.match(r"^rps[a-z0-9]*$", gene):
-            return "Small ribosomal subunit"
-        if re.match(r"^rpl[a-z0-9]*$", gene):
-            return "Large ribosomal subunit"
-        if gene == "matr":
-            return "RNA processing and splicing"
-        if gene.startswith("ccm"):
-            return "Cytochrome c biogenesis"
-        if gene == "mttb":
-            return "Transport membrane protein"
-        return "Other mitochondrial genes"
-
-    return "Other or unclassified genes"
 
 
 def evaluate_cds(seq_str, genetic_code, genomic_start=None):
@@ -428,7 +359,7 @@ def main():
         var_pct = (var_cnt / valid_cnt * 100.0) if valid_cnt > 0 else 0.0
         pis_pct = (pis_cnt / valid_cnt * 100.0) if valid_cnt > 0 else 0.0
 
-        fcat = get_functional_category(gene, args.organelle)
+        fcat = classify_gene_category(gene, args.organelle, "CDS")
 
         rows.append({
             "gene": gene,
@@ -476,7 +407,6 @@ def main():
     else:
         mean_pi = pi_vals[0] if pi_vals else 0.0
         sd_pi = 0.0
-        threshold = mean_pi
 
     rows.sort(key=lambda r: (-r["pi"], -r["pis_pct"], r["gene"]))
 

@@ -14,6 +14,14 @@ parse_arg <- function(flag, default = NULL) {
   default
 }
 
+script_arg <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+script_dir <- if (length(script_arg) > 0L) dirname(sub("^--file=", "", script_arg[1L])) else "."
+utils_path <- file.path(script_dir, "plot_utils.R")
+if (!file.exists(utils_path)) {
+  stop("Missing helper script: ", utils_path, call. = FALSE)
+}
+source(utils_path)
+
 organelle     <- parse_arg("--organelle")
 samples_arg   <- parse_arg("--samples")
 cds_arg       <- parse_arg("--cds_files")
@@ -44,51 +52,6 @@ if (is.null(reference_arg) || !nzchar(reference_arg) ||
 cat(sprintf("[KAKS] Organelle: %s | samples: %d | ref: %s | genetic_code: %d | threads: %d\n",
             organelle, length(samples), ref_sample, genetic_code, num_threads))
 
-get_functional_category <- function(gene_name, organelle_type = "plastome") {
-  gene <- tolower(gsub("[^a-zA-Z0-9]", "", gene_name))
-  org  <- tolower(organelle_type)
-
-  if (grepl("^rrn", gene)) return("Ribosomal RNA")
-  if (grepl("^trn", gene)) return("Transfer RNA")
-
-  if (org %in% c("chloroplast", "plastid", "cp", "plastome")) {
-    if (grepl("^psa[a-z0-9]*$", gene)) return("Photosystem I")
-    if (grepl("^psb[a-z0-9]*$", gene) || gene == "pbf1") return("Photosystem II")
-    if (grepl("^pet[a-z0-9]*$", gene)) return("Cytochrome b6f complex")
-    if (gene == "rbcl") return("Rubisco large subunit")
-    if (grepl("^ndh[a-z0-9]*$", gene)) return("NADH dehydrogenase-like complex")
-    if (grepl("^atp[a-z0-9]*$", gene)) return("ATP synthase")
-    if (grepl("^rpo[a-z0-9]*$", gene)) return("RNA polymerase")
-    if (grepl("^rps[a-z0-9]*$", gene)) return("Small ribosomal subunit")
-    if (grepl("^rpl[a-z0-9]*$", gene)) return("Large ribosomal subunit")
-    if (gene == "matk") return("RNA processing and splicing")
-    if (gene == "clpp") return("Protein processing and degradation")
-    if (gene == "accd") return("Fatty acid biosynthesis")
-    if (gene == "ccsa") return("Cytochrome c biogenesis")
-    if (gene == "cema") return("Envelope membrane protein")
-    if (gene == "infa") return("Translation initiation")
-    if (gene == "tufa") return("Translation elongation")
-    if (grepl("^ycf", gene)) return("Other plastid protein")
-    return("Other plastid genes")
-  }
-
-  if (org %in% c("mitochondrion", "mitochondria", "mt", "mitogenome")) {
-    if (grepl("^nad[0-9]+[a-z]*$", gene)) return("Respiratory complex I")
-    if (grepl("^sdh[a-z0-9]*$", gene)) return("Succinate dehydrogenase / complex II")
-    if (grepl("^cob[0-9]*$", gene)) return("Cytochrome b / complex III")
-    if (grepl("^cox[0-9]+$", gene)) return("Cytochrome c oxidase / complex IV")
-    if (grepl("^atp[0-9]+$", gene)) return("ATP synthase")
-    if (grepl("^rps[a-z0-9]*$", gene)) return("Small ribosomal subunit")
-    if (grepl("^rpl[a-z0-9]*$", gene)) return("Large ribosomal subunit")
-    if (gene == "matr") return("RNA processing and splicing")
-    if (grepl("^ccm", gene)) return("Cytochrome c biogenesis")
-    if (gene == "mttb") return("Transport membrane protein")
-    return("Other mitochondrial genes")
-  }
-
-  "Other or unclassified genes"
-}
-
 normalize_name <- function(header) {
   header_clean <- gsub("^>", "", header)
   if (grepl("gene=", header_clean, ignore.case = TRUE)) {
@@ -100,7 +63,8 @@ normalize_name <- function(header) {
   parts <- parts[parts != ""]
   known_patterns <- c("nad", "cox", "cob", "atp", "psa", "psb", "pet", "rpo",
                       "rps", "rpl", "rrn", "trn", "ccm", "sdh", "matr", "matk",
-                      "ycf", "rbcl", "accd", "cema", "ccsa", "ndh", "clpp", "mttb")
+                      "ycf", "rbcl", "accd", "cema", "ccsa", "ndh", "clpp", "mttb",
+                      "pafi", "pafii", "pbf1")
   for (p in parts) {
     p_lower <- tolower(p)
     for (kp in known_patterns) {
@@ -237,7 +201,7 @@ for (gene in all_genes) {
   if (!nzchar(gene) || is.null(sample_data[[ref_sample]][[gene]])) next
 
   ref_entry <- sample_data[[ref_sample]][[gene]]
-  category  <- get_functional_category(gene, organelle)
+  category  <- classify_gene_category(gene, organelle, "CDS")
 
   ka_row   <- list(gene = gene, parameter = "Ka",    Functional_Category = category)
   ks_row   <- list(gene = gene, parameter = "Ks",    Functional_Category = category)

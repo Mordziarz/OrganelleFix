@@ -61,6 +61,8 @@ default_sel_colors <- c(
 selection_colors <- load_module_colors(plot_colors, "kaks", default_sel_colors)
 sel_levels <- names(default_sel_colors)
 
+cat_colors <- load_gene_category_colors(plot_colors)
+
 df_wide_stats <- if (nrow(df_raw) > 0L && length(sample_cols) > 0L) {
   df_raw %>%
     select(gene, parameter, Functional_Category, all_of(sample_cols)) %>%
@@ -109,12 +111,21 @@ if (nrow(df_wide_stats) == 0L) {
   quit(save = "no", status = 0)
 }
 
+present_cats <- unique(df_wide_stats$Functional_Category)
+missing_cats <- setdiff(present_cats, names(cat_colors))
+if (length(missing_cats) > 0L) {
+  cat_colors[missing_cats] <- "#8C564B"
+}
+cat_levels <- intersect(names(cat_colors), present_cats)
+df_wide_stats$Functional_Category <- factor(df_wide_stats$Functional_Category, levels = cat_levels)
+
 max_kaks <- max(df_wide_stats$Ka_Ks, na.rm = TRUE)
 if (!is.finite(max_kaks) || max_kaks <= 0) max_kaks <- 1.0
 
 pA <- ggplot(df_wide_stats, aes(x = Ks, y = Ka, color = Functional_Category, size = Ka_Ks)) +
-  geom_point(alpha = 0.65) +
+  geom_point(alpha = 0.72) +
   geom_abline(slope = 1, linetype = "dashed", color = "black", linewidth = 0.8) +
+  scale_color_manual(values = cat_colors, drop = TRUE) +
   scale_size_continuous(range = c(1.2, 5), name = "Ka/Ks ratio") +
   theme_bw(base_size = 11) +
   labs(title = "", x = "Ks", y = "Ka", color = "Functional Category") +
@@ -126,7 +137,8 @@ df_dense <- df_wide_stats %>% filter(Functional_Category %in% names(cat_counts[c
 
 pB <- if (nrow(df_dense) >= 2L) {
   ggplot(df_dense, aes(x = Ka_Ks, y = Functional_Category, fill = Functional_Category)) +
-    geom_density_ridges(alpha = 0.7, scale = 0.9, rel_min_height = 0.01) +
+    geom_density_ridges(alpha = 0.75, scale = 0.9, rel_min_height = 0.01) +
+    scale_fill_manual(values = cat_colors, drop = TRUE) +
     coord_cartesian(xlim = c(0, max_kaks * 1.05)) +
     theme_bw(base_size = 11) +
     labs(title = "", x = "Ka/Ks ratio", y = "Functional Category") +
@@ -134,6 +146,7 @@ pB <- if (nrow(df_dense) >= 2L) {
 } else {
   ggplot(df_wide_stats, aes(x = Ka_Ks, y = Functional_Category, color = Functional_Category)) +
     geom_jitter(height = 0.15, size = 2.5, alpha = 0.8) +
+    scale_color_manual(values = cat_colors, drop = TRUE) +
     theme_bw(base_size = 11) +
     labs(title = "", x = "Ka/Ks ratio", y = "Functional Category") +
     theme(legend.position = "none")
@@ -144,9 +157,11 @@ pC <- if (nrow(df_dense) >= 2L) {
   ggplot(df_dense, aes(x = Ka_Ks, color = Functional_Category, fill = Functional_Category)) +
     geom_density(alpha = 0.2, linewidth = 0.9) +
     geom_vline(xintercept = c(0.5, 1.0), linetype = "dotted", color = "red", linewidth = 0.8) +
+    scale_color_manual(values = cat_colors, drop = TRUE) +
+    scale_fill_manual(values = cat_colors, drop = TRUE) +
     coord_cartesian(xlim = c(0, max_kaks * 1.05)) +
     theme_bw(base_size = 11) +
-    labs(title = "", x = "Ka/Ks ratio", y = "Density", color = "Category", fill = "Category") +
+    labs(title = "", x = "Ka/Ks ratio", y = "Density", color = "Functional Category", fill = "Functional Category") +
     theme(legend.position = "right")
 } else {
   ggplot(df_wide_stats, aes(x = Ka_Ks)) +
@@ -164,62 +179,3 @@ df_bar <- df_wide_stats %>%
     prop  = if (sum(Count) > 0) Count / sum(Count) * 100 else 0,
     Label = paste0("n = ", Count, "\n(", round(prop, 1), "%)")
   )
-
-max_bar <- max(df_bar$Count, na.rm = TRUE)
-if (!is.finite(max_bar) || max_bar <= 0) max_bar <- 1
-
-pD <- ggplot(df_bar, aes(x = selection_type, y = Count, fill = selection_type)) +
-  geom_col(color = NA, width = 0.6) +
-  geom_text(aes(label = Label), hjust = -0.15, size = 3.5, fontface = "bold") +
-  scale_fill_manual(values = selection_colors, drop = FALSE) +
-  theme_bw(base_size = 11) +
-  labs(title = "", x = "Selection Category", y = "Number of Gene Comparisons") +
-  theme(
-    legend.position = "none",
-    axis.text.y = element_text(face = "bold"),
-    plot.margin = margin(0.8, 1.2, 0.8, 0.8, "cm")
-  ) +
-  scale_y_continuous(limits = c(0, max_bar * 1.25), expand = c(0, 0)) +
-  coord_flip()
-save_custom_plot(pD, paste0(organelle, "_kaks_selection"), plot_format, plot_width, plot_height, plot_dpi)
-
-valid_groups <- unique(df_wide_stats$Comparison_Group[df_wide_stats$Comparison_Group != "Unassigned"])
-if (length(valid_groups) >= 2L) {
-  stat_df <- df_wide_stats %>% filter(Comparison_Group %in% valid_groups)
-  grp_summary <- stat_df %>%
-    group_by(Comparison_Group) %>%
-    summarise(
-      n_comparisons = n(),
-      mean_kaks     = round(mean(Ka_Ks, na.rm = TRUE), 4),
-      sd_kaks       = round(sd(Ka_Ks, na.rm = TRUE), 4),
-      median_kaks   = round(median(Ka_Ks, na.rm = TRUE), 4),
-      .groups = "drop"
-    )
-
-  test_res <- tryCatch({
-    if (length(valid_groups) == 2L) {
-      wt <- wilcox.test(Ka_Ks ~ Comparison_Group, data = stat_df, exact = FALSE)
-      list(method = "Wilcoxon rank-sum", statistic = unname(wt$statistic), p_value = wt$p.value)
-    } else {
-      kt <- kruskal.test(Ka_Ks ~ Comparison_Group, data = stat_df)
-      list(method = "Kruskal-Wallis", statistic = unname(kt$statistic), p_value = kt$p.value)
-    }
-  }, error = function(e) list(method = "NA", statistic = NA_real_, p_value = NA_real_))
-
-  grp_summary$test_method    <- test_res$method
-  grp_summary$test_statistic <- round(as.numeric(test_res$statistic), 4)
-  grp_summary$p_value        <- signif(as.numeric(test_res$p_value), 4)
-  fwrite(grp_summary, paste0(organelle, "_kaks_group_stats.tsv"), sep = "\t")
-
-  pE <- ggplot(stat_df, aes(x = Comparison_Group, y = Ka_Ks, fill = Comparison_Group)) +
-    geom_boxplot(alpha = 0.7, outlier.shape = NA) +
-    geom_jitter(width = 0.15, alpha = 0.5, size = 1.8) +
-    geom_hline(yintercept = 1.0, linetype = "dashed", color = "firebrick2") +
-    theme_bw(base_size = 11) +
-    labs(title = "", x = "Comparison Group", y = "Ka/Ks ratio") +
-    theme(legend.position = "none")
-  save_custom_plot(pE, paste0(organelle, "_kaks_by_group"), plot_format, plot_width, plot_height, plot_dpi)
-}
-
-cat(sprintf("[KAKS_PLOT] Generated Ka/Ks plots and tidy table for %s (%d comparisons).\n",
-            organelle, nrow(df_wide_stats)))

@@ -76,22 +76,24 @@ if (nzchar(samples_table) && file.exists(samples_table)) {
 dt[, sample_id := trimws(as.character(sample_id))]
 dt[, Comparison_Group := ifelse(sample_id %in% names(group_map), unname(group_map[sample_id]), "Unassigned")]
 
+fg_palette <- load_gene_category_colors(plot_colors)
+present_fg <- unique(dt$functional_group)
+missing_fg <- setdiff(present_fg, names(fg_palette))
+if (length(missing_fg) > 0L) {
+  fg_palette[missing_fg] <- "#8C564B"
+}
+fg_levels <- intersect(names(fg_palette), present_fg)
+dt[, functional_group := factor(functional_group, levels = fg_levels)]
+
 samples_uniq <- sort(unique(dt$sample_id))
 n_sp   <- length(samples_uniq)
 n_cols <- min(4L, max(1L, as.integer(ceiling(sqrt(n_sp)))))
 n_rows <- as.integer(ceiling(n_sp / n_cols))
 
 grid_w <- min(18, max(plot_width,  n_cols * 3.8))
-grid_h <- min(22, max(plot_height, n_rows * 3.4 + 1.2))
+grid_h <- min(22, max(plot_height, n_rows * 3.5 + 1.6))
 
-fg_palette <- c(
-  "Photosynthesis"            = "#2E8B57",
-  "Oxidative phosphorylation" = "#D95F02",
-  "Genetic system"            = "#3B7EA1",
-  "Cytochrome c biogenesis"   = "#7570B3",
-  "Other plastid genes"       = "#8C564B",
-  "Other mitochondrial genes" = "#8C564B"
-)
+legend_guide <- guides(color = guide_legend(nrow = 2, byrow = TRUE, override.aes = list(size = 2.6, alpha = 1)))
 
 # 1. ENC-plot (ENC vs GC3s + Wright 1990 expected curve)
 s_seq <- seq(0.01, 0.99, length.out = 200)
@@ -124,17 +126,19 @@ p_enc <- ggplot(dt, aes(x = gc3s, y = enc)) +
     title = "",
     x     = "GC3s (synonymous 3rd codon position GC)",
     y     = "Effective Number of Codons (ENC)",
-    color = "Functional Group"
+    color = "Functional Category"
   ) +
   theme_bw(base_size = 10) +
   theme(
     strip.text      = element_text(face = "italic", size = 9.5),
-    legend.position = "top"
-  )
+    legend.position = "top",
+    legend.text     = element_text(size = 8.5)
+  ) +
+  legend_guide
 
 save_custom_plot(p_enc, paste0(organelle, "_enc_plot"), plot_format, grid_w, grid_h, plot_dpi)
 
-# 2. Neutrality plot (GC12 vs GC3 + OLS regression; no stray y=x diagonal in corner)
+# 2. Neutrality plot (GC12 vs GC3 + OLS regression)
 reg_labels <- list()
 for (sp in samples_uniq) {
   sub <- dt[sample_id == sp & !is.na(gc3) & !is.na(gc12)]
@@ -185,13 +189,15 @@ p_neut <- ggplot(dt, aes(x = gc3, y = gc12)) +
     title = "",
     x     = "GC3 (3rd codon position GC)",
     y     = "GC12 (mean of 1st and 2nd codon position GC)",
-    color = "Functional Group"
+    color = "Functional Category"
   ) +
   theme_bw(base_size = 10) +
   theme(
     strip.text      = element_text(face = "italic", size = 9.5),
-    legend.position = "top"
-  )
+    legend.position = "top",
+    legend.text     = element_text(size = 8.5)
+  ) +
+  legend_guide
 
 save_custom_plot(p_neut, paste0(organelle, "_neutrality_plot"), plot_format, grid_w, grid_h, plot_dpi)
 
@@ -230,13 +236,15 @@ if (nrow(pr2_dt) > 0L) {
       title = "",
       x     = "G3 / (G3 + C3) at 4-fold degenerate sites",
       y     = "A3 / (A3 + T3) at 4-fold degenerate sites",
-      color = "Functional Group"
+      color = "Functional Category"
     ) +
     theme_bw(base_size = 10) +
     theme(
       strip.text      = element_text(face = "italic", size = 9.5),
-      legend.position = "top"
-    )
+      legend.position = "top",
+      legend.text     = element_text(size = 8.5)
+    ) +
+    legend_guide
 
   save_custom_plot(p_pr2, paste0(organelle, "_pr2_bias_plot"), plot_format, grid_w, grid_h, plot_dpi)
 }
@@ -253,19 +261,21 @@ p_ratio <- ggplot(dt, aes(x = sample_id, y = enc_ratio)) +
     title = "",
     x     = "Sample",
     y     = expression("ENC ratio  [" * (ENC[exp] - ENC[obs]) / ENC[exp] * "]"),
-    color = "Functional Group"
+    color = "Functional Category"
   ) +
   theme_bw(base_size = 11) +
   theme(
     axis.text.y     = element_text(face = "italic"),
-    legend.position = "top"
-  )
+    legend.position = "top",
+    legend.text     = element_text(size = 8.5)
+  ) +
+  legend_guide
 
 if (use_facets) {
   p_ratio <- p_ratio + facet_grid(Comparison_Group ~ ., scales = "free_y", space = "free_y")
 }
 
-ratio_h <- max(plot_height, n_sp * 0.55 + 1.8)
+ratio_h <- max(plot_height, n_sp * 0.55 + 2.2)
 save_custom_plot(p_ratio, paste0(organelle, "_enc_ratio_dist"), plot_format, plot_width, ratio_h, plot_dpi)
 
 cat(sprintf("[CODON_BIAS_PLOT] Generated ENC, Neutrality, PR2, and ENC-ratio plots for %s (%d samples).\n",

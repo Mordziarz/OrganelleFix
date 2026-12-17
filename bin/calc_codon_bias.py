@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import argparse
 import csv
-import math
 import os
 import re
 import statistics
@@ -9,6 +8,9 @@ import sys
 from collections import defaultdict
 from Bio import SeqIO
 from Bio.Data import CodonTable
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gene_categories import classify_gene_category
 
 VALID_BASES = {"A", "C", "G", "T"}
 
@@ -42,26 +44,6 @@ def normalize_gene_name(header):
     return cleaned if cleaned else "unnamed"
 
 
-def broad_functional_group(gene_name, organelle):
-    g = re.sub(r"[^a-zA-Z0-9]", "", gene_name).lower()
-    org = organelle.lower()
-
-    if org in ("plastome", "chloroplast", "plastid", "cp"):
-        if re.match(r"^(psa|psb|pet|atp|ndh)", g) or g in ("rbcl", "pbf1"):
-            return "Photosynthesis"
-        if re.match(r"^(rps|rpl|rpo)", g) or g in ("matk", "infa", "tufa"):
-            return "Genetic system"
-        return "Other plastid genes"
-
-    if re.match(r"^(nad|sdh|cob|cox|atp)", g):
-        return "Oxidative phosphorylation"
-    if re.match(r"^(rps|rpl)", g) or g == "matr":
-        return "Genetic system"
-    if g.startswith("ccm"):
-        return "Cytochrome c biogenesis"
-    return "Other mitochondrial genes"
-
-
 def build_codon_sets(genetic_code):
     table = CodonTable.unambiguous_dna_by_id[genetic_code]
     fwd = table.forward_table
@@ -71,7 +53,7 @@ def build_codon_sets(genetic_code):
     for codon, aa in fwd.items():
         aa_to_codons[aa].append(codon)
 
-    deg_groups = defaultdict(list)  # degeneracy k -> list of AAs
+    deg_groups = defaultdict(list)
     syn_codons = set()
     for aa, codons in aa_to_codons.items():
         k = len(codons)
@@ -79,7 +61,6 @@ def build_codon_sets(genetic_code):
         if k >= 2:
             syn_codons.update(codons)
 
-    # Identify strictly 4-fold degenerate codon boxes (all 4 bases at pos 3 encode same AA)
     fourfold_codons = set()
     for b1 in "ACGT":
         for b2 in "ACGT":
@@ -104,7 +85,6 @@ def compute_gene_codon_bias(seq_str, fwd, stops, aa_to_codons, deg_groups, syn_c
     if len(dna) < min_len or len(dna) % 3 != 0:
         return None
 
-    # Trim terminal stop codon if present
     if dna[-3:] in stops:
         dna = dna[:-3]
     if len(dna) < min_len:
@@ -114,7 +94,6 @@ def compute_gene_codon_bias(seq_str, fwd, stops, aa_to_codons, deg_groups, syn_c
     valid_codons = []
     for c in codons:
         if c in stops:
-            # Skip genes with internal stop codons (pseudogenes / frameshifts)
             return None
         if len(c) == 3 and all(b in VALID_BASES for b in c) and c in fwd:
             valid_codons.append(c)
@@ -123,7 +102,6 @@ def compute_gene_codon_bias(seq_str, fwd, stops, aa_to_codons, deg_groups, syn_c
     if n_codons * 3 < min_len:
         return None
 
-    # Base composition by codon position
     gc_all = gc1 = gc2 = gc3 = 0
     syn_gc3 = syn_tot = 0
     ff_A = ff_T = ff_G = ff_C = 0
@@ -167,7 +145,6 @@ def compute_gene_codon_bias(seq_str, fwd, stops, aa_to_codons, deg_groups, syn_c
     gc12_frac = (gc1_frac + gc2_frac) / 2.0
     gc3s_frac = syn_gc3 / syn_tot
 
-    # Wright (1990) ENC calculation
     fk_vals = {}
     for k in (2, 3, 4, 6):
         f_list = []
@@ -178,12 +155,8 @@ def compute_gene_codon_bias(seq_str, fwd, stops, aa_to_codons, deg_groups, syn_c
                 sum_p2 = sum((cnt / n_aa) ** 2 for cnt in cnts)
                 f_aa = (n_aa * sum_p2 - 1.0) / (n_aa - 1.0)
                 f_list.append(f_aa)
-        if f_list:
-            fk_vals[k] = sum(f_list) / len(f_list)
-        else:
-            fk_vals[k] = None
+        fk_vals[k] = (sum(f_list) / len(f_list)) if f_list else None
 
-    # Standard Wright (1990) imputation for missing 3-fold (Ile)
     if fk_vals[3] is None or fk_vals[3] <= 0:
         if fk_vals[2] and fk_vals[4] and fk_vals[2] > 0 and fk_vals[4] > 0:
             fk_vals[3] = (fk_vals[2] + fk_vals[4]) / 2.0
@@ -264,7 +237,6 @@ def main():
         if not os.path.exists(cds_path) or os.path.getsize(cds_path) == 0:
             continue
 
-        # Keep longest valid copy per unique gene per sample (avoid inflating stats with IR duplicates)
         best_per_gene = {}
         for rec in SeqIO.parse(cds_path, "fasta"):
             gname = normalize_gene_name(rec.description)
@@ -282,7 +254,7 @@ def main():
                 best_per_gene[gkey] = {
                     "sample_id": sample,
                     "gene": gname,
-                    "functional_group": broad_functional_group(gname, args.organelle),
+                    "functional_group": classify_gene_category(gname, args.organelle, "CDS"),
                     **metrics,
                 }
 

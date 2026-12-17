@@ -57,65 +57,7 @@ sectors_df <- data.frame(
   stringsAsFactors = FALSE
 )
 
-# ------------------------------------------------------------------
-# Functional category classification & OGDRAW-inspired palette
-# ------------------------------------------------------------------
-get_functional_category <- function(gene_name, ftype, org) {
-  ft <- if (is.null(ftype) || is.na(ftype)) "" else tolower(trimws(as.character(ftype)))
-  g  <- if (is.null(gene_name) || is.na(gene_name)) "" else tolower(gsub("[^a-zA-Z0-9]", "", as.character(gene_name)))
-
-  if (ft == "rrna" || grepl("^rrn", g)) return("Ribosomal RNA")
-  if (ft == "trna" || grepl("^trn", g)) return("Transfer RNA")
-
-  if (org %in% c("chloroplast", "plastid", "cp", "plastome")) {
-    if (grepl("^psa[a-z0-9]*$", g)) return("Photosystem I")
-    if (grepl("^psb[a-z0-9]*$", g) || g == "pbf1") return("Photosystem II")
-    if (grepl("^pet[a-z0-9]*$", g)) return("Cytochrome b6f")
-    if (g == "rbcl") return("Rubisco")
-    if (grepl("^ndh[a-z0-9]*$", g)) return("NADH dehydrogenase")
-    if (grepl("^atp[a-z0-9]*$", g)) return("ATP synthase")
-    if (grepl("^rpo[a-z0-9]*$", g)) return("RNA polymerase")
-    if (grepl("^rps[a-z0-9]*$", g)) return("Ribosomal proteins (SSU)")
-    if (grepl("^rpl[a-z0-9]*$", g)) return("Ribosomal proteins (LSU)")
-    if (g %in% c("matk", "clpp")) return("RNA/Protein processing")
-    if (grepl("^ycf", g)) return("Hypothetical (ycf)")
-    return("Other genes")
-  }
-
-  if (grepl("^nad[0-9]+[a-z]*$", g)) return("Complex I (nad)")
-  if (grepl("^sdh[a-z0-9]*$", g)) return("Complex II (sdh)")
-  if (grepl("^cob[0-9]*$", g)) return("Complex III (cob)")
-  if (grepl("^cox[0-9]+$", g)) return("Complex IV (cox)")
-  if (grepl("^atp[0-9]+$", g)) return("ATP synthase")
-  if (grepl("^rps[a-z0-9]*$", g)) return("Ribosomal proteins (SSU)")
-  if (grepl("^rpl[a-z0-9]*$", g)) return("Ribosomal proteins (LSU)")
-  if (grepl("^ccm", g)) return("Cytochrome c biogenesis")
-  if (g %in% c("matr", "mttb")) return("Maturase / Transport")
-  "Other genes"
-}
-
-cat_palette <- c(
-  "Photosystem I"            = "#1B7837",
-  "Photosystem II"           = "#4DAF4A",
-  "Cytochrome b6f"           = "#008B8B",
-  "ATP synthase"             = "#8DB600",
-  "NADH dehydrogenase"       = "#E6AB02",
-  "Rubisco"                  = "#006400",
-  "RNA polymerase"           = "#D95F02",
-  "Complex I (nad)"          = "#E6AB02",
-  "Complex II (sdh)"         = "#A6761D",
-  "Complex III (cob)"        = "#008B8B",
-  "Complex IV (cox)"         = "#1B7837",
-  "Cytochrome c biogenesis"  = "#7570B3",
-  "Maturase / Transport"     = "#D95F02",
-  "Ribosomal proteins (SSU)" = "#E7298A",
-  "Ribosomal proteins (LSU)" = "#B2182B",
-  "RNA/Protein processing"   = "#984EA3",
-  "Hypothetical (ycf)"       = "#666666",
-  "Transfer RNA"             = "#2166AC",
-  "Ribosomal RNA"            = "#B22222",
-  "Other genes"              = "#8C564B"
-)
+cat_palette <- load_gene_category_colors(plot_colors)
 
 default_ir_colors <- c(
   "LSC" = "#4E79A7",
@@ -180,12 +122,12 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
 
     if (nrow(bed_dt) > 0L) {
       bed_dt[, category := mapply(
-        get_functional_category,
-        name,
-        ftype,
-        MoreArgs = list(org = organelle),
-        SIMPLIFY = TRUE,
-        USE.NAMES = FALSE
+        classify_gene_category,
+        gene_name  = name,
+        feat_class = ftype,
+        MoreArgs   = list(organelle = organelle),
+        SIMPLIFY   = TRUE,
+        USE.NAMES  = FALSE
       )]
       bed_dt[, color := ifelse(category %in% names(cat_palette), unname(cat_palette[category]), "#8C564B")]
 

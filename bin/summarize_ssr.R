@@ -131,10 +131,19 @@ class_levels <- names(default_ssr_colors)
 use_facets <- length(valid_groups) >= 2L
 
 if (nrow(full_ssr_table) > 0L) {
-  full_ssr_table[, Class := factor(Class, levels = class_levels)]
+  all_sp <- sort(unique(per_sample_dt$Species))
 
-  p1 <- ggplot(full_ssr_table, aes(x = Species, fill = Class)) +
-    geom_bar(position = "stack") +
+  bar_dt <- full_ssr_table[, .(Count = .N), by = .(Species, Comparison_Group, Class)]
+  zero_sp <- per_sample_dt[Total_SSRs == 0L, .(Species, Comparison_Group, Class = class_levels[1L], Count = 0L)]
+  bar_dt <- rbindlist(list(bar_dt, zero_sp), use.names = TRUE, fill = TRUE)
+  bar_dt[, Class := factor(Class, levels = class_levels)]
+  bar_dt[, Species := factor(Species, levels = rev(all_sp))]
+
+  full_ssr_table[, Class := factor(Class, levels = class_levels)]
+  full_ssr_table[, Species := factor(Species, levels = rev(all_sp))]
+
+  p1 <- ggplot(bar_dt, aes(x = Species, y = Count, fill = Class)) +
+    geom_col(position = "stack") +
     coord_flip() +
     scale_fill_manual(values = ssr_colors, drop = FALSE) +
     labs(title = "", x = "Sample", y = "Count", fill = "SSR Class") +

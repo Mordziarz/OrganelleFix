@@ -1,7 +1,27 @@
 module,category,color
-qc,PASS,#2E8B57
-qc,WARN,#E69F00
-qc,FAIL,#D55E00
+qc_status,OK,#2B9348
+qc_status,INFO,#4EA8DE
+qc_status,WARNING,#F4A261
+qc_status,ERROR,#D62828
+qc_status,ABSENT,#E9ECEF
+gene_category,Photosystem I,#1B7837
+gene_category,Photosystem II,#4DAF4A
+gene_category,Cytochrome b6f,#008B8B
+gene_category,ATP synthase,#8DB600
+gene_category,NADH dehydrogenase,#E6AB02
+gene_category,Rubisco,#006400
+gene_category,RNA polymerase,#D95F02
+gene_category,Complex I (nad),#E6AB02
+gene_category,Complex II (sdh),#A6761D
+gene_category,Complex III (cob),#008B8B
+gene_category,Complex IV (cox),#1B7837
+gene_category,Cytochrome c biogenesis,#7570B3
+gene_category,Ribosomal proteins (SSU),#E7298A
+gene_category,Ribosomal proteins (LSU),#B2182B
+gene_category,Other plastid CDS,#7570B3
+gene_category,Other mito CDS,#8C564B
+gene_category,Ribosomal RNA,#984EA3
+gene_category,Transfer RNA,#2166AC
 transgenomes,mt_sector,#FFA500
 transgenomes,pt_sector,#006400
 transgenomes,mt_to_pt,#FF3030
