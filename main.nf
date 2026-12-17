@@ -30,9 +30,9 @@ workflow {
     def resolveOptionalFile = { String rawPath ->
         def p = rawPath.trim()
         def f = file(p)
-        if (f.exists()) return f
+        if (f.isFile()) return f
         def projFile = file("${projectDir}/${p}")
-        if (projFile.exists()) return projFile
+        if (projFile.isFile()) return projFile
         return null
     }
 
@@ -128,13 +128,16 @@ workflow {
 
         if (orient_pt) {
             def ref_pt_file = resolveOptionalFile(orient_pt)
-            def ch_ref_pt = ref_pt_file
-                ? Channel.value(ref_pt_file)
-                : ch_pt_raw
+            def ch_ref_pt
+            if (ref_pt_file) {
+                ch_ref_pt = Channel.value(ref_pt_file)
+            } else {
+                ch_ref_pt = ch_pt_raw
                     .filter { meta, genome, cds, bed -> meta.sample_id == orient_pt }
                     .map { meta, genome, cds, bed -> genome }
                     .ifEmpty { error "Orientation reference '${orient_pt}' not found as a file or as a plastome sample_id." }
                     .first()
+            }
 
             ch_to_orient = ch_to_orient.mix(ch_pt_raw.combine(ch_ref_pt))
         } else {
@@ -143,13 +146,16 @@ workflow {
 
         if (orient_mt) {
             def ref_mt_file = resolveOptionalFile(orient_mt)
-            def ch_ref_mt = ref_mt_file
-                ? Channel.value(ref_mt_file)
-                : ch_mt_raw
+            def ch_ref_mt
+            if (ref_mt_file) {
+                ch_ref_mt = Channel.value(ref_mt_file)
+            } else {
+                ch_ref_mt = ch_mt_raw
                     .filter { meta, genome, cds, bed -> meta.sample_id == orient_mt }
                     .map { meta, genome, cds, bed -> genome }
                     .ifEmpty { error "Orientation reference '${orient_mt}' not found as a file or as a mitogenome sample_id." }
                     .first()
+            }
 
             ch_to_orient = ch_to_orient.mix(ch_mt_raw.combine(ch_ref_mt))
         } else {
