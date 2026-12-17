@@ -192,7 +192,7 @@ if (use_facets) {
 }
 save_custom_plot(p_prop, "plastome_ir_proportions", plot_format, plot_width, dyn_height, plot_dpi)
 
-# 3. Comparative JLB / JSB / JSA / JLA junction schematic (previous version)
+# 3. Comparative JLB / JSB / JSA / JLA junction schematic
 if (nrow(ir_ok) > 0L) {
   n_sp <- nrow(ir_ok)
   ir_ok[, y_idx := rev(seq_len(n_sp))]
@@ -339,4 +339,18 @@ if (nrow(ir_ok) > 0L) {
         hjust = 0.5, size = 2.6, fontface = "bold.italic", color = "#B22222", lineheight = 0.9
       )
     }
-    if (nrow(flank_dt
+    if (nrow(flank_dt) > 0L) {
+      p_junc <- p_junc + geom_text(
+        data = flank_dt,
+        aes(x = x, y = y, label = label, hjust = hjust, vjust = vjust),
+        size = 2.4, fontface = "italic", color = "#222222"
+      )
+    }
+  }
+
+  junc_width  <- max(plot_width, 13)
+  junc_height <- max(plot_height, n_sp * 1.25 + 1.8)
+  save_custom_plot(p_junc, "plastome_ir_junctions", plot_format, junc_width, junc_height, plot_dpi)
+}
+
+cat(sprintf("[IR_SUMMARY] Summarized %d plastomes (%d with IR detected).\n", nrow(dt), nrow(ir_ok)))
