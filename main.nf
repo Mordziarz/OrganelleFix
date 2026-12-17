@@ -96,6 +96,8 @@ workflow {
     ch_samples_table = Channel.value(samples_table_file)
     ch_plot_colors   = Channel.value(plot_colors_file)
 
+    def seen_pairs = Collections.synchronizedSet(new HashSet())
+
     input_ch = Channel
         .fromPath(samples_table_file, checkIfExists: true)
         .splitCsv(header: true, strip: true)
@@ -108,6 +110,11 @@ workflow {
             def organelle = row.organelle.trim().toLowerCase()
             if (!(organelle in ['plastome', 'mitogenome'])) {
                 error "Invalid organelle '${row.organelle}' for sample '${sample_id}'. Expected 'plastome' or 'mitogenome'."
+            }
+
+            def pair_key = "${sample_id}::${organelle}"
+            if (!seen_pairs.add(pair_key)) {
+                error "Duplicate entry in samples_table for sample_id='${sample_id}' and organelle='${organelle}'."
             }
 
             def group = (row.comparison_group && row.comparison_group.trim()) ? row.comparison_group.trim() : 'Unassigned'
@@ -309,22 +316,34 @@ workflow {
     if ('gene_content' in selected_modules) {
         ch_pt_gc = ch_genome_data
             .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
-            .map { meta, genome, cds, bed -> tuple(meta.sample_id, bed, cds) }
+            .map { meta, genome, cds, bed -> tuple(meta.sample_id, genome, bed, cds) }
             .toList()
             .filter { list -> list.size() > 0 }
             .map { list ->
                 def sorted = list.sort { it[0] }
-                tuple('plastome', sorted.collect { it[0] }, sorted.collect { it[1] }, sorted.collect { it[2] })
+                tuple(
+                    'plastome',
+                    sorted.collect { it[0] },
+                    sorted.collect { it[1] },
+                    sorted.collect { it[2] },
+                    sorted.collect { it[3] }
+                )
             }
 
         ch_mt_gc = ch_genome_data
             .filter { meta, genome, cds, bed -> meta.organelle == 'mitogenome' }
-            .map { meta, genome, cds, bed -> tuple(meta.sample_id, bed, cds) }
+            .map { meta, genome, cds, bed -> tuple(meta.sample_id, genome, bed, cds) }
             .toList()
             .filter { list -> list.size() > 0 }
             .map { list ->
                 def sorted = list.sort { it[0] }
-                tuple('mitogenome', sorted.collect { it[0] }, sorted.collect { it[1] }, sorted.collect { it[2] })
+                tuple(
+                    'mitogenome',
+                    sorted.collect { it[0] },
+                    sorted.collect { it[1] },
+                    sorted.collect { it[2] },
+                    sorted.collect { it[3] }
+                )
             }
 
         GENE_CONTENT(ch_pt_gc.mix(ch_mt_gc), ch_plot_colors, ch_samples_table)

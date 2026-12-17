@@ -1,4 +1,4 @@
-LOCUS       LC192147              186196 bp    DNA     circular PLN 10-APR-2018
+LOCUS       LC192147              186196 bp    DNA     circular PLN 17-DEC-2026
 DEFINITION  Marchantia polymorpha subsp. ruderalis mitochondrial DNA, complete
             genome, strain: Kitashirakawa-2.
 ACCESSION   LC192147
@@ -38,7 +38,7 @@ REFERENCE   1
   TITLE     Insights into Land Plant Evolution Garnered from the Marchantia
             polymorpha Genome
   JOURNAL   Cell 171 (2), 287-304 (2017)
-   PUBMED   28985561
+  PUBMED    28985561
 REFERENCE   2  (bases 1 to 186196)
   AUTHORS   Nakamura,Y., Yamato,K. and Kohchi,T.
   TITLE     Direct Submission
@@ -47,28 +47,14 @@ REFERENCE   2  (bases 1 to 186196)
             Mishima, Shizuoka 411-8540, Japan URL
             :http://charles.genes.nig.ac.jp/
 FEATURES             Location/Qualifiers
-     source          1..186196
-                     /organism="Marchantia polymorpha subsp. ruderalis"
-                     /organelle="mitochondrion"
-                     /mol_type="genomic DNA"
-                     /strain="Kitashirakawa-2"
-                     /db_xref="taxon:1480154"
-     rRNA            complement(join(148767..149599,146071..148041))
-                     /gene="rnl"
-                     /locus_tag="MpKit2_Mr068"
-                     /gene_synonym="rrn26"
-                     /product="large subunit ribosomal RNA"
-     gene            complement(1469..1548)
-                     /gene="trnL(uaa)"
-                     /locus_tag="MpKit2_Mt071"
      tRNA            complement(1469..1548)
                      /gene="trnL(uaa)"
                      /locus_tag="MpKit2_Mt071"
                      /product="tRNA-Leu"
-                     /anticodon=(pos:complement(1504..1506),aa:Leu,seq:gtt)
-     gene            complement(1922..2116)
-                     /gene="orf64"
-                     /locus_tag="MpKit2_Mp001"
+                     /anticodon="(pos:complement(1504..1506),aa:Leu,seq:gtt)"
+     gene            complement(1469..1548)
+                     /gene="trnL(uaa)"
+                     /locus_tag="MpKit2_Mt071"
      CDS             complement(1922..2116)
                      /gene="orf64"
                      /locus_tag="MpKit2_Mp001"
@@ -77,9 +63,13 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75139.1"
                      /translation="MKLLVYPLFTNVINNCGLRLKKSTNRKPKIHICFLFAEAVPITS
                      NFDFQECLFFDSYLDLVRSV"
-     gene            2462..5148
+     gene            complement(1922..2116)
+                     /gene="orf64"
+                     /locus_tag="MpKit2_Mp001"
+     exon            2462..3214
                      /gene="nad5"
                      /locus_tag="MpKit2_Mp002"
+                     /number=1
      CDS             join(2462..3214,3892..5148)
                      /gene="nad5"
                      /locus_tag="MpKit2_Mp002"
@@ -98,10 +88,9 @@ FEATURES             Location/Qualifiers
                      LAESEFATPTIIKLIPILFSTLGSFVAYSVNFVVNPLIFALKTSTFGNRLYCFFNKRW
                      FFDKVFNDFLARSFLRFGYEVSFKALDKGAIEILGPYGISYTIRKMAQQISKIQSGFV
                      YHYAFVMLLGLTIFISVIGLWDFISFWVDNRLYFIYIVSFLFINI"
-     exon            2462..3214
+     gene            2462..5148
                      /gene="nad5"
                      /locus_tag="MpKit2_Mp002"
-                     /number=1
      intron          3215..3891
                      /gene="nad5"
                      /locus_tag="MpKit2_Mp002"
@@ -111,9 +100,10 @@ FEATURES             Location/Qualifiers
                      /gene="nad5"
                      /locus_tag="MpKit2_Mp002"
                      /number=2
-     gene            6486..8872
+     exon            6486..7033
                      /gene="nad4"
                      /locus_tag="MpKit2_Mp003"
+                     /number=1
      CDS             join(6486..7033,7933..8872)
                      /gene="nad4"
                      /locus_tag="MpKit2_Mp003"
@@ -129,10 +119,9 @@ FEATURES             Location/Qualifiers
                      ILLMLSHGLVSSALFLCVGALYDRHKTRIVKYYGGLVSTMPIFSTIFLFFTLANMSLP
                      GTSSFIGEFLILVGAFQRNSLVATLAALGMILGAAYSLWLYNRVVFGNFKPNFILKFS
                      DLNRREVLIFLPFIVGVIWMGVYPEVFLECMHTSVSNLVQHGKFD"
-     exon            6486..7033
+     gene            6486..8872
                      /gene="nad4"
                      /locus_tag="MpKit2_Mp003"
-                     /number=1
      intron          7034..7932
                      /gene="nad4"
                      /locus_tag="MpKit2_Mp003"
@@ -141,9 +130,10 @@ FEATURES             Location/Qualifiers
                      /gene="nad4"
                      /locus_tag="MpKit2_Mp003"
                      /number=2
-     gene            8899..11788
+     exon            8899..9607
                      /gene="nad2"
                      /locus_tag="MpKit2_Mp004"
+                     /number=1
      CDS             join(8899..9607,11028..11788)
                      /gene="nad2"
                      /locus_tag="MpKit2_Mp004"
@@ -159,10 +149,9 @@ FEATURES             Location/Qualifiers
                      LLIGIFIYVLMTVNVFAIVLALRQNRFKYIADLGALAKTNPILAITLSITMFSYAGIP
                      PLAGFCSKFYLFFAALGCGAYLLALIGVVTSVISCFYYIRFVKIMYFDTPKTWILYKP
                      MDREKSLLLAITVFFITFFFLYPSPLFLVTHQMALCLCL"
-     exon            8899..9607
+     gene            8899..11788
                      /gene="nad2"
                      /locus_tag="MpKit2_Mp004"
-                     /number=1
      intron          9608..11027
                      /gene="nad2"
                      /locus_tag="MpKit2_Mp004"
@@ -172,49 +161,46 @@ FEATURES             Location/Qualifiers
                      /gene="nad2"
                      /locus_tag="MpKit2_Mp004"
                      /number=2
-     gene            15116..15189
-                     /gene="trnR(ucu)"
-                     /locus_tag="MpKit2_Mt072"
      tRNA            15116..15189
                      /gene="trnR(ucu)"
                      /locus_tag="MpKit2_Mt072"
                      /product="tRNA-Arg"
-                     /anticodon=(pos:15150..15152,aa:Arg,seq:tct)
-     gene            15332..15414
-                     /gene="trnY(gua)"
-                     /locus_tag="MpKit2_Mt073"
+                     /anticodon="(pos:15150..15152,aa:Arg,seq:tct)"
+     gene            15116..15189
+                     /gene="trnR(ucu)"
+                     /locus_tag="MpKit2_Mt072"
      tRNA            15332..15414
                      /gene="trnY(gua)"
                      /locus_tag="MpKit2_Mt073"
                      /product="tRNA-Tyr"
-                     /anticodon=(pos:15366..15368,aa:Tyr,seq:gta)
-     gene            17355..17428
-                     /gene="trnR(acg)"
-                     /locus_tag="MpKit2_Mt074"
+                     /anticodon="(pos:15366..15368,aa:Tyr,seq:gta)"
+     gene            15332..15414
+                     /gene="trnY(gua)"
+                     /locus_tag="MpKit2_Mt073"
      tRNA            17355..17428
                      /gene="trnR(acg)"
                      /locus_tag="MpKit2_Mt074"
                      /product="tRNA-Arg"
-                     /anticodon=(pos:17389..17391,aa:Arg,seq:acg)
-     gene            18444..18515
-                     /gene="trnG(gcc)"
-                     /locus_tag="MpKit2_Mt075"
+                     /anticodon="(pos:17389..17391,aa:Arg,seq:acg)"
+     gene            17355..17428
+                     /gene="trnR(acg)"
+                     /locus_tag="MpKit2_Mt074"
      tRNA            18444..18515
                      /gene="trnG(gcc)"
                      /locus_tag="MpKit2_Mt075"
                      /product="tRNA-Gly"
-                     /anticodon=(pos:18476..18478,aa:Gly,seq:gcc)
-     gene            20354..20426
-                     /gene="trnE(uuc)"
-                     /locus_tag="MpKit2_Mt076"
+                     /anticodon="(pos:18476..18478,aa:Gly,seq:gcc)"
+     gene            18444..18515
+                     /gene="trnG(gcc)"
+                     /locus_tag="MpKit2_Mt075"
      tRNA            20354..20426
                      /gene="trnE(uuc)"
                      /locus_tag="MpKit2_Mt076"
                      /product="tRNA-Glu"
-                     /anticodon=(pos:20388..20390,aa:Glu,seq:ttc)
-     gene            22927..23307
-                     /gene="rps12"
-                     /locus_tag="MpKit2_Mp005"
+                     /anticodon="(pos:20388..20390,aa:Glu,seq:ttc)"
+     gene            20354..20426
+                     /gene="trnE(uuc)"
+                     /locus_tag="MpKit2_Mt076"
      CDS             22927..23307
                      /gene="rps12"
                      /locus_tag="MpKit2_Mp005"
@@ -224,9 +210,9 @@ FEATURES             Location/Qualifiers
                      /translation="MPTMNQLVRKGRESKRRTKRTRALNKCPQKQGVCLRVSTRSPKK
                      PNSALRKIAKVRLTNRNEIIAYIPGEGHNLQEHSVVMVRGGRVQDLPGVKYHCIRGVK
                      DLQGIPGRRRGRSKYGTKKPKDYL"
-     gene            23304..23996
-                     /gene="rps7"
-                     /locus_tag="MpKit2_Mp006"
+     gene            22927..23307
+                     /gene="rps12"
+                     /locus_tag="MpKit2_Mp005"
      CDS             23304..23996
                      /gene="rps7"
                      /locus_tag="MpKit2_Mp006"
@@ -238,9 +224,9 @@ FEATURES             Location/Qualifiers
                      IDGKKTRSRAIVYKTFHRLAPHGDVIKLLVNAIENVKPICEVKKVRISGTTRLVPSII
                      ATNRQETLAIRWMLESAAKRRMGKKSISLDQCLYAEILEASQKMGIARKKRDDLHKLA
                      EANRSFSHYRWW"
-     gene            25090..25848
-                     /gene="atp6"
-                     /locus_tag="MpKit2_Mp007"
+     gene            23304..23996
+                     /gene="rps7"
+                     /locus_tag="MpKit2_Mp006"
      CDS             25090..25848
                      /gene="atp6"
                      /locus_tag="MpKit2_Mp007"
@@ -253,19 +239,19 @@ FEATURES             Location/Qualifiers
                      NLIGMIPYSFTVTSHFIITLGLSFSLFIGITIVGFQTHGLHFFSILLPQGVPLPLAPF
                      LVLLELISYCFRALSLGIRLFANMMAGHSLVKILSGFAWTMLSMGGILYLGQLAPFFI
                      VFALTGLELGVAILQAYVFTILLCIYLNDAINLH"
-     gene            26356..27030
-                     /gene="orf224"
-                     /locus_tag="MpKit2_Mp008"
-                     /gene_synonym="orf214"
-                     /pseudogene="processed"
+     gene            25090..25848
+                     /gene="atp6"
+                     /locus_tag="MpKit2_Mp007"
      mRNA            26356..27030
                      /gene="orf224"
                      /locus_tag="MpKit2_Mp008"
                      /gene_synonym="orf214"
                      /pseudogene="processed"
-     gene            30050..30649
-                     /gene="nad6"
-                     /locus_tag="MpKit2_Mp009"
+     gene            26356..27030
+                     /gene="orf224"
+                     /locus_tag="MpKit2_Mp008"
+                     /gene_synonym="orf214"
+                     /pseudogene="processed"
      CDS             30050..30649
                      /gene="nad6"
                      /locus_tag="MpKit2_Mp009"
@@ -276,26 +262,25 @@ FEATURES             Location/Qualifiers
                      LGLDFFAMIFLVVYVGAIAVLFLFVVMMLHIRIEEIHENVLRYLPVGGIIGLIFLLEI
                      FLMVDNDYIPILPTKLSATYLTYTVYAGKIHSWTNLETLGNLLYTTYFFLFLVSSLIL
                      LVALIGAIVLTMHKTTKVKRQDVFIQNAIDFQNTIKKVR"
-     gene            33045..33117
-                     /gene="trnN(guu)"
-                     /locus_tag="MpKit2_Mt077"
+     gene            30050..30649
+                     /gene="nad6"
+                     /locus_tag="MpKit2_Mp009"
      tRNA            33045..33117
                      /gene="trnN(guu)"
                      /locus_tag="MpKit2_Mt077"
                      /product="tRNA-Asn"
-                     /anticodon=(pos:33078..33080,aa:Asn,seq:gtt)
-     gene            36879..36952
-                     /gene="trnP(ugg)"
-                     /locus_tag="MpKit2_Mt078"
+                     /anticodon="(pos:33078..33080,aa:Asn,seq:gtt)"
+     gene            33045..33117
+                     /gene="trnN(guu)"
+                     /locus_tag="MpKit2_Mt077"
      tRNA            36879..36952
                      /gene="trnP(ugg)"
                      /locus_tag="MpKit2_Mt078"
                      /product="tRNA-Pro"
-                     /anticodon=(pos:36913..36915,aa:Pro,seq:tgg)
-     gene            36978..37391
-                     /gene="sdh3"
-                     /locus_tag="MpKit2_Mp010"
-                     /gene_synonym="orf137"
+                     /anticodon="(pos:36913..36915,aa:Pro,seq:tgg)"
+     gene            36879..36952
+                     /gene="trnP(ugg)"
+                     /locus_tag="MpKit2_Mt078"
      CDS             36978..37391
                      /gene="sdh3"
                      /locus_tag="MpKit2_Mp010"
@@ -306,9 +291,10 @@ FEATURES             Location/Qualifiers
                      /translation="MKINRPLSPHLTIYKPQLTSTFSIFHRISGAFLATMVLFSILFF
                      KIGDLSLTFYHFYQYFFFLTFYLNWFIISLVNFTLLALCYHMSNGVRHLLWDLGFFLE
                      LSKVYTSGIIMLFCAAFLALLNIIRQHWSNGQIPY"
-     gene            complement(38158..38373)
-                     /gene="orf69"
-                     /locus_tag="MpKit2_Mp011"
+     gene            36978..37391
+                     /gene="sdh3"
+                     /locus_tag="MpKit2_Mp010"
+                     /gene_synonym="orf137"
      CDS             complement(38158..38373)
                      /gene="orf69"
                      /locus_tag="MpKit2_Mp011"
@@ -317,17 +303,21 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75148.1"
                      /translation="MASLFSTFRTQTFLYPAHTFIYPAHTFSHFGPAFSHFGQALHLF
                      GPELGLFERENAHCHIFYNRKTPPRLQ"
-     gene            complement(39701..39773)
-                     /gene="trnW(cca)"
-                     /locus_tag="MpKit2_Mt079"
+     gene            complement(38158..38373)
+                     /gene="orf69"
+                     /locus_tag="MpKit2_Mp011"
      tRNA            complement(39701..39773)
                      /gene="trnW(cca)"
                      /locus_tag="MpKit2_Mt079"
                      /product="tRNA-Trp"
-                     /anticodon=(pos:complement(39738..39740),aa:Trp,seq:cca)
-     gene            39797..41635
+                     /anticodon="(pos:complement(39738..39740),aa:Trp,seq:cca)"
+     gene            complement(39701..39773)
+                     /gene="trnW(cca)"
+                     /locus_tag="MpKit2_Mt079"
+     exon            39797..39936
                      /gene="nad3"
                      /locus_tag="MpKit2_Mp012"
+                     /number=1
      CDS             join(39797..39936,41419..41635)
                      /gene="nad3"
                      /locus_tag="MpKit2_Mp012"
@@ -337,10 +327,9 @@ FEATURES             Location/Qualifiers
                      /translation="MEFAPIFVYLVISLLLSLILIGVSFLFASSSSLAYPEKLSAYEC
                      GFDPFDDARSRFDIRFYLVSILFIIFDLEVTFLFPWAVSLNKIGLFGFWSMMVFLFIL
                      TIGFVYEWKKGALDWE"
-     exon            39797..39936
+     gene            39797..41635
                      /gene="nad3"
                      /locus_tag="MpKit2_Mp012"
-                     /number=1
      intron          39937..41418
                      /gene="nad3"
                      /locus_tag="MpKit2_Mp012"
@@ -349,17 +338,14 @@ FEATURES             Location/Qualifiers
                      /gene="nad3"
                      /locus_tag="MpKit2_Mp012"
                      /number=2
-     gene            42242..42314
-                     /gene="trnV(uac)"
-                     /locus_tag="MpKit2_Mt080"
      tRNA            42242..42314
                      /gene="trnV(uac)"
                      /locus_tag="MpKit2_Mt080"
                      /product="tRNA-Val"
-                     /anticodon=(pos:42275..42277,aa:Val,seq:tac)
-     gene            44229..44528
-                     /gene="orf99"
-                     /locus_tag="MpKit2_Mp013"
+                     /anticodon="(pos:42275..42277,aa:Val,seq:tac)"
+     gene            42242..42314
+                     /gene="trnV(uac)"
+                     /locus_tag="MpKit2_Mt080"
      CDS             44229..44528
                      /gene="orf99"
                      /locus_tag="MpKit2_Mp013"
@@ -369,9 +355,9 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75150.1"
                      /translation="MQAQVMKTKCNVFYGIIKNRTPRVVIPISKINYRQIPGIFSKYS
                      SRGFAIGVTSDISPVLLVKATDFSLFLSFGNTETVFSSRLRSTFSNLPRLPIMTF"
-     gene            45385..45624
-                     /gene="orf79"
-                     /locus_tag="MpKit2_Mp014"
+     gene            44229..44528
+                     /gene="orf99"
+                     /locus_tag="MpKit2_Mp013"
      CDS             45385..45624
                      /gene="orf79"
                      /locus_tag="MpKit2_Mp014"
@@ -381,9 +367,9 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75151.1"
                      /translation="MEGSIKNCTQCDEASYDILDADSLRTCEALVRQKIDFEEIYIKQ
                      HNDRLLFKDMNKVVEVLERKTVFVTLKTYPTRNPH"
-     gene            45691..46233
-                     /gene="orf180"
-                     /locus_tag="MpKit2_Mp015"
+     gene            45385..45624
+                     /gene="orf79"
+                     /locus_tag="MpKit2_Mp014"
      CDS             45691..46233
                      /gene="orf180"
                      /locus_tag="MpKit2_Mp015"
@@ -394,26 +380,29 @@ FEATURES             Location/Qualifiers
                      AVLDTITGRVEEFSPDRFCNAKLPYNIGISQLEDIPCPDIPGDLCPTFTEFLDSFTVG
                      KDDLKKFIRAYFNRLLRSDNSSQRFLYMMGPTGTGKSVFSLLSEALVGSINTCHTTLA
                      RMNQPLGFNLIQFKEDVNCC"
-     gene            48806..48879
-                     /gene="trnD(guc)"
-                     /locus_tag="MpKit2_Mt081"
+     gene            45691..46233
+                     /gene="orf180"
+                     /locus_tag="MpKit2_Mp015"
      tRNA            48806..48879
                      /gene="trnD(guc)"
                      /locus_tag="MpKit2_Mt081"
                      /product="tRNA-Asp"
-                     /anticodon=(pos:48840..48842,aa:Asp,seq:gtc)
-     gene            49061..50130
-                     /gene="trnS(gcu)"
-                     /locus_tag="MpKit2_Mt082"
+                     /anticodon="(pos:48840..48842,aa:Asp,seq:gtc)"
+     gene            48806..48879
+                     /gene="trnD(guc)"
+                     /locus_tag="MpKit2_Mt081"
      tRNA            join(49061..49103,50086..50130)
                      /gene="trnS(gcu)"
                      /locus_tag="MpKit2_Mt082"
                      /product="tRNA-Ser"
-                     /anticodon=(pos:49095..49097,aa:Ser,seq:gct)
+                     /anticodon="(pos:49095..49097,aa:Ser,seq:gct)"
      exon            49061..49103
                      /gene="trnS(gcu)"
                      /locus_tag="MpKit2_Mt082"
                      /number=1
+     gene            49061..50130
+                     /gene="trnS(gcu)"
+                     /locus_tag="MpKit2_Mt082"
      intron          49104..50085
                      /gene="trnS(gcu)"
                      /locus_tag="MpKit2_Mt082"
@@ -423,61 +412,26 @@ FEATURES             Location/Qualifiers
                      /gene="trnS(gcu)"
                      /locus_tag="MpKit2_Mt082"
                      /number=2
-     gene            50133..50205
-                     /gene="trnA(ugc)"
-                     /locus_tag="MpKit2_Mt083"
      tRNA            50133..50205
                      /gene="trnA(ugc)"
                      /locus_tag="MpKit2_Mt083"
                      /product="tRNA-Ala"
-                     /anticodon=(pos:50166..50168,aa:Ala,seq:tgc)
-     gene            complement(50815..50887)
-                     /gene="trnT(ggu)"
-                     /locus_tag="MpKit2_Mt084"
+                     /anticodon="(pos:50166..50168,aa:Ala,seq:tgc)"
+     gene            50133..50205
+                     /gene="trnA(ugc)"
+                     /locus_tag="MpKit2_Mt083"
      tRNA            complement(50815..50887)
                      /gene="trnT(ggu)"
                      /locus_tag="MpKit2_Mt084"
                      /product="tRNA-Thr"
-                     /anticodon=(pos:complement(50852..50854),aa:Thr,seq:ggt)
+                     /anticodon="(pos:complement(50852..50854),aa:Thr,seq:ggt)"
+     gene            complement(50815..50887)
+                     /gene="trnT(ggu)"
+                     /locus_tag="MpKit2_Mt084"
      gene            52073..57939
                      /gene="nad7"
                      /locus_tag="MpKit2_Mp016"
                      /pseudogene="unprocessed"
-     CDS             52073..57939
-                     /gene="nad7"
-                     /locus_tag="MpKit2_Mp016"
-                     /pseudogene="unprocessed"
-                     /codon_start=1
-     exon            52073..52408
-                     /gene="nad7"
-                     /locus_tag="MpKit2_Mp016"
-                     /number=1
-                     /pseudogene="unprocessed"
-     intron          52409..55324
-                     /gene="nad7"
-                     /locus_tag="MpKit2_Mp016"
-                     /note="group II"
-                     /number=1
-                     /pseudogene="unprocessed"
-     exon            55325..56101
-                     /gene="nad7"
-                     /locus_tag="MpKit2_Mp016"
-                     /number=2
-                     /pseudogene="unprocessed"
-     intron          56102..57873
-                     /gene="nad7"
-                     /locus_tag="MpKit2_Mp016"
-                     /note="group II"
-                     /number=2
-                     /pseudogene="unprocessed"
-     exon            57874..57939
-                     /gene="nad7"
-                     /locus_tag="MpKit2_Mp016"
-                     /number=3
-                     /pseudogene="unprocessed"
-     gene            59269..59577
-                     /gene="rps10"
-                     /locus_tag="MpKit2_Mp017"
      CDS             59269..59577
                      /gene="rps10"
                      /locus_tag="MpKit2_Mp017"
@@ -487,9 +441,13 @@ FEATURES             Location/Qualifiers
                      /translation="MTAKICIVIKSFENPRSGLLLNTRKIGLPKKQTLYTVLRSPHID
                      KKSREQFEMRIHKQLLVIETETHKLREKLNWLKLHDLLGVQVKIIFYYQTRLDKVCKP
                      "
-     gene            60389..62668
+     gene            59269..59577
+                     /gene="rps10"
+                     /locus_tag="MpKit2_Mp017"
+     exon            60389..60416
                      /gene="rpl2"
                      /locus_tag="MpKit2_Mp018"
+                     /number=1
      CDS             join(60389..60416,61191..62668)
                      /gene="rpl2"
                      /locus_tag="MpKit2_Mp018"
@@ -505,10 +463,9 @@ FEATURES             Location/Qualifiers
                      AWLHPRGDYASSENKYILDSYYQMVGNCIPLAKIPIGTWVHNIERNPGQGAKLTRAAG
                      TFAQIIQKVENTPQCIVRLPSGVDKLIDSRCRATIGIVSNLNHAKRKLNKAGQSRWLG
                      RRPIVRGVAMNPVDHPHGGGEGRTKGGRPSVSPWGKPTKGGFKTVVRKRRN"
-     exon            60389..60416
+     gene            60389..62668
                      /gene="rpl2"
                      /locus_tag="MpKit2_Mp018"
-                     /number=1
      intron          60418..61190
                      /gene="rpl2"
                      /locus_tag="MpKit2_Mp018"
@@ -518,9 +475,6 @@ FEATURES             Location/Qualifiers
                      /gene="rpl2"
                      /locus_tag="MpKit2_Mp018"
                      /number=2
-     gene            62672..62953
-                     /gene="rps19"
-                     /locus_tag="MpKit2_Mp019"
      CDS             62672..62953
                      /gene="rps19"
                      /locus_tag="MpKit2_Mp019"
@@ -529,9 +483,9 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75155.1"
                      /translation="MTRSIWKGPFVDTCLFKQKKIRWRIWSRRSCILPQFVGCYAQIY
                      NGKGFVGLKITEEMVGHKFGEFASTRKTSSLGKRALPSKTKIKPIKKVR"
-     gene            62960..64252
-                     /gene="rps3"
-                     /locus_tag="MpKit2_Mp020"
+     gene            62672..62953
+                     /gene="rps19"
+                     /locus_tag="MpKit2_Mp019"
      CDS             62960..64252
                      /gene="rps3"
                      /locus_tag="MpKit2_Mp020"
@@ -546,22 +500,22 @@ FEATURES             Location/Qualifiers
                      FRKATSLSSRYYYLKKMQSLFSNQTKTNTLIQPVKIASVYQSASLIAQEISWKLEQKK
                      SFRQICRSIFKQIKKCPYVKGIRIGCSGRLNGAEIAKTECKKYGETSLHVFSDQIDYA
                      KTQASTPYGILGVKVWVSYFLTQKKGTSCAISKTYKIS"
-     gene            64221..64628
-                     /gene="rpl16"
-                     /locus_tag="MpKit2_Mp021"
+     gene            62960..64252
+                     /gene="rps3"
+                     /locus_tag="MpKit2_Mp020"
      CDS             64221..64628
                      /gene="rpl16"
                      /locus_tag="MpKit2_Mp021"
                      /codon_start=1
-                     /transl_except=(pos:64221..64223,aa:Met)
+                     /transl_except="(pos:64221..64223,aa:Met)"
                      /product="ribosomal protein L16"
                      /protein_id="BBD75157.1"
                      /translation="MLYPKRTKFRKYQKGRCKGCKADGTQLCFGKYGIKSCEAGRISY
                      QAIEAARRAISRKFRRNSKIWVRVFADIPITSKPAEVRMGKGKGNTKGWIARVLKGQI
                      LFEMDCVSLSNAQQAATLAAHKLGLSIKFFKWS"
-     gene            66772..67338
-                     /gene="rpl5"
-                     /locus_tag="MpKit2_Mp022"
+     gene            64221..64628
+                     /gene="rpl16"
+                     /locus_tag="MpKit2_Mp021"
      CDS             66772..67338
                      /gene="rpl5"
                      /locus_tag="MpKit2_Mp022"
@@ -572,9 +526,13 @@ FEATURES             Location/Qualifiers
                      APSNFIKNVKLAMEIVCGQKFIQTRSRGSTGKSFRFNKFVLNQESKRDTGYVTYLARS
                      TLRGHIMYNFLEKLVTIISFYDYPVKIQKNSIQLSMATSLLRLFPEIQDHFEIFEHIR
                      GFDVTIVTSANTQDETVILWSGFLQKEV"
-     gene            67343..68539
+     gene            66772..67338
+                     /gene="rpl5"
+                     /locus_tag="MpKit2_Mp022"
+     exon            67343..67456
                      /gene="rps14"
                      /locus_tag="MpKit2_Mp023"
+                     /number=1
      CDS             join(67343..67456,68354..68539)
                      /gene="rps14"
                      /locus_tag="MpKit2_Mp023"
@@ -583,10 +541,9 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75159.1"
                      /translation="MSNQIIRDHKRRLLVAKYELKRMHYKAICQDRNLPNKIRYEYFF
                      KLSKLPRNSSKTRVRNRCIFTGRPRSVYKLFRISRIVFRELASKGSLIGINKSCW"
-     exon            67343..67456
+     gene            67343..68539
                      /gene="rps14"
                      /locus_tag="MpKit2_Mp023"
-                     /number=1
      intron          67457..68353
                      /gene="rps14"
                      /locus_tag="MpKit2_Mp023"
@@ -595,9 +552,6 @@ FEATURES             Location/Qualifiers
                      /gene="rps14"
                      /locus_tag="MpKit2_Mp023"
                      /number=2
-     gene            69260..69718
-                     /gene="rps8"
-                     /locus_tag="MpKit2_Mp024"
      CDS             69260..69718
                      /gene="rps8"
                      /locus_tag="MpKit2_Mp024"
@@ -607,9 +561,9 @@ FEATURES             Location/Qualifiers
                      /translation="MHTLSNLLSSIKNAQKAQKRVLYFSSFKKISKRKKRFVCSACKM
                      MPRVFVSRLCWDFCRILYNEGYIHGFSQEADGSLRIVLKYHSSGIGVIKKMKTISKPG
                      FRIYSSKNRLSKKREGLGITILSTSKGNLICDREAQKTNFGGGEILCQVF"
-     gene            69737..70042
-                     /gene="rpl6"
-                     /locus_tag="MpKit2_Mp025"
+     gene            69260..69718
+                     /gene="rps8"
+                     /locus_tag="MpKit2_Mp024"
      CDS             69737..70042
                      /gene="rpl6"
                      /locus_tag="MpKit2_Mp025"
@@ -618,9 +572,9 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75161.1"
                      /translation="MEAKFFCFLEIIGVGYKASTNAQGSILYLKLGFSHEIRLQVTPS
                      VRVFCLKPNLICCTGMDHQKVTQFAAIVKSCKPPEVYKGKGIQYRNEIIHKKQGKKK"
-     gene            70046..70408
-                     /gene="rps13"
-                     /locus_tag="MpKit2_Mp026"
+     gene            69737..70042
+                     /gene="rpl6"
+                     /locus_tag="MpKit2_Mp025"
      CDS             70046..70408
                      /gene="rps13"
                      /locus_tag="MpKit2_Mp026"
@@ -630,9 +584,9 @@ FEATURES             Location/Qualifiers
                      /translation="MSYILGTNLNSNKQVKIALTRIFGIGPKKAIQVCDQLGLSDTIK
                      VNKLTKYQFDQILKIISQNYLVDSELKRVIQRDIKRLISIGCYRGFRHNAGLPLRGQR
                      THTNAKTCRKLRYVSIRS"
-     gene            70536..70913
-                     /gene="rps11"
-                     /locus_tag="MpKit2_Mp027"
+     gene            70046..70408
+                     /gene="rps13"
+                     /locus_tag="MpKit2_Mp026"
      CDS             70536..70913
                      /gene="rps11"
                      /locus_tag="MpKit2_Mp027"
@@ -642,9 +596,9 @@ FEATURES             Location/Qualifiers
                      /translation="MQKKHGITNMQKKHCITYIQSTFGNTIITLTDYNGNTKTWSSSG
                      SVGFKGSRRSTNYAAQATAENAARVAIQLGFKFVEVRIKGLGYGKESSLRGLKLGGLI
                      ITKIRDVTPTPHNGCRPPKKRRV"
-     gene            71546..72322
-                     /gene="rps1"
-                     /locus_tag="MpKit2_Mp028"
+     gene            70536..70913
+                     /gene="rps11"
+                     /locus_tag="MpKit2_Mp027"
      CDS             71546..72322
                      /gene="rps1"
                      /locus_tag="MpKit2_Mp028"
@@ -656,10 +610,9 @@ FEATURES             Location/Qualifiers
                      DQNLVKGFILNSVKGGYAVAIAGYIAFLPKSLLRSRKVFYSQWRIFSILNMKPKISNI
                      VVKEIGDGKIDYFSPTKSHQKQTKYLGAKLKHWRNMKKNTNVKKKYIFSEKVPTTKKT
                      KQGFKHLGPKPLAYTEKKRETTKQSTKNNVFQLKDQGRGK"
-     gene            72832..73350
-                     /gene="atp8"
-                     /locus_tag="MpKit2_Mp029"
-                     /gene_synonym="orf172"
+     gene            71546..72322
+                     /gene="rps1"
+                     /locus_tag="MpKit2_Mp028"
      CDS             72832..73350
                      /gene="atp8"
                      /locus_tag="MpKit2_Mp029"
@@ -671,10 +624,10 @@ FEATURES             Location/Qualifiers
                      LVSQEKVGAEQSNDRVEQDVVFKECFQASANYLYSSVSGASKWCKGMVQLANAHKLQR
                      MNKDYVCSLGEISVSQVIKKNALSTLSPSTYQTTSLASRQTTALNKIYVLRGQKRTLA
                      KIKNGPRKKKIS"
-     gene            75780..76040
-                     /gene="sdh4"
-                     /locus_tag="MpKit2_Mp030"
-                     /gene_synonym="orf86a"
+     gene            72832..73350
+                     /gene="atp8"
+                     /locus_tag="MpKit2_Mp029"
+                     /gene_synonym="orf172"
      CDS             75780..76040
                      /gene="sdh4"
                      /locus_tag="MpKit2_Mp030"
@@ -684,9 +637,14 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75166.1"
                      /translation="MKTHRETLGHWLLQRITAAFLIPTILIANVSTLILLNILLFWHI
                      HVGIEEILADYVHHEVTRNWILILLRVFCLIIIKYVFVFFVF"
-     gene            76475..79638
+     gene            75780..76040
+                     /gene="sdh4"
+                     /locus_tag="MpKit2_Mp030"
+                     /gene_synonym="orf86a"
+     exon            76475..76574
                      /gene="nad4L"
                      /locus_tag="MpKit2_Mp031"
+                     /number=1
      CDS             join(76475..76574,78294..78476,79619..79638)
                      /gene="nad4L"
                      /locus_tag="MpKit2_Mp031"
@@ -695,10 +653,9 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75167.1"
                      /translation="MDLVKYLTFSMILFLLGIWGIFLNRKNILIMLMSIELMLLAVNL
                      NFLVFSVYLDDMMGQLFALFVLTVAAAESAIGLAILVITFRIRGTIAVEFINCMKG"
-     exon            76475..76574
+     gene            76475..79638
                      /gene="nad4L"
                      /locus_tag="MpKit2_Mp031"
-                     /number=1
      intron          76575..78293
                      /gene="nad4L"
                      /locus_tag="MpKit2_Mp031"
@@ -717,26 +674,22 @@ FEATURES             Location/Qualifiers
                      /gene="nad4L"
                      /locus_tag="MpKit2_Mp031"
                      /number=3
-     gene            complement(79687..79769)
-                     /gene="trnY(gua)"
-                     /locus_tag="MpKit2_Mt085"
      tRNA            complement(79687..79769)
                      /gene="trnY(gua)"
                      /locus_tag="MpKit2_Mt085"
                      /product="tRNA-Tyr"
-                     /anticodon=(pos:complement(79733..79735),aa:Tyr,seq:gta)
-     gene            complement(79912..79985)
-                     /gene="trnR(ucg)"
-                     /locus_tag="MpKit2_Mt086"
+                     /anticodon="(pos:complement(79733..79735),aa:Tyr,seq:gta)"
+     gene            complement(79687..79769)
+                     /gene="trnY(gua)"
+                     /locus_tag="MpKit2_Mt085"
      tRNA            complement(79912..79985)
                      /gene="trnR(ucg)"
                      /locus_tag="MpKit2_Mt086"
                      /product="tRNA-Arg"
-                     /anticodon=(pos:complement(79949..79951),aa:Arg,seq:tcg)
-     gene            80195..80929
-                     /gene="tatC"
-                     /locus_tag="MpKit2_Mp032"
-                     /gene_synonym="orf238"
+                     /anticodon="(pos:complement(79949..79951),aa:Arg,seq:tcg)"
+     gene            complement(79912..79985)
+                     /gene="trnR(ucg)"
+                     /locus_tag="MpKit2_Mt086"
      CDS             80195..80929
                      /gene="tatC"
                      /locus_tag="MpKit2_Mp032"
@@ -750,10 +703,15 @@ FEATURES             Location/Qualifiers
                      YNKLFYLSGFCFFLFFFVTFVWIVPNVWHFLYKLSTTSTNLLIIKLQPKIFDYIMLTV
                      RILFISSICSQVPVLVICLLESKGVKTFIKNRRFFIVFSLFTAAFFTPPDIWCQIVAC
                      LPIYFIIELTIFYALIIQVYKRQLAL"
-     gene            81465..86074
+     gene            80195..80929
+                     /gene="tatC"
+                     /locus_tag="MpKit2_Mp032"
+                     /gene_synonym="orf238"
+     exon            81465..81561
                      /gene="cox2"
                      /locus_tag="MpKit2_Mp033"
                      /gene_synonym="coxII"
+                     /number=1
      CDS             join(81465..81561,82643..82795,85569..86074)
                      /gene="cox2"
                      /locus_tag="MpKit2_Mp033"
@@ -766,11 +724,10 @@ FEATURES             Location/Qualifiers
                      YSMDEVVDPAITIKAIGHQWYWTYEYSDYNSSDEQSLTFDSYMIPEDDLELGQLRLLE
                      VDNRVVVPAKTHLRMIITSADVLHSWAVPSLGVKCDAVPGRLNQTSIFIKREGVYYGQ
                      CSELCGTNHAFMPIVVEAVSLDDYVSWVSNKLD"
-     exon            81465..81561
+     gene            81465..86074
                      /gene="cox2"
                      /locus_tag="MpKit2_Mp033"
                      /gene_synonym="coxII"
-                     /number=1
      intron          81562..82642
                      /gene="cox2"
                      /locus_tag="MpKit2_Mp033"
@@ -786,41 +743,11 @@ FEATURES             Location/Qualifiers
                      /locus_tag="MpKit2_Mp033"
                      /gene_synonym="coxII"
                      /number=2
-     gene            <82796..85029
-                     /gene="mat-cox2i250"
-                     /locus_tag="MpKit2_Mp034"
-                     /gene_synonym="orf774"
-     CDS             <82796..85029
-                     /gene="mat-cox2i250"
-                     /locus_tag="MpKit2_Mp034"
-                     /gene_synonym="orf774"
-                     /note="included in intron; ORF in frame with upstream
-                     exon"
-                     /codon_start=3
-                     /product="hypothetical protein"
-                     /protein_id="BBD75170.1"
-                     /translation="ATVRSPIVMSMGLNTWALNRASLSSARQVYDSSLPRKWWETKAC
-                     RKSEIEGSLSFAAGLWKAQDHLANLPSLFEMRSCSGESKFLSVELNLMLSGSKPVTRT
-                     SARIKALSLTMVQSVQAGDSAVPIPRMRADYLHHWGQGTKRHLVATRPIGDTGEIPAW
-                     SHVLGSQRIHMTCLLLTQPRKRKALCEHKATGKGSKHLPYLCRFYSISSTNSAPWDPK
-                     VDVSDYVRNGVDALVDLWISSFRRRDWIYHDLSNYLKSMDIWSIAYQKLRPNPGSTSP
-                     GTHGLTIDGTSFRKLQALRDAVLDSESPYEWGGTKIITKPGKREKISLGIPCFQDRIV
-                     QEVLKMLLEPIYESIFSRRSHGWRPGRSAHTALRTIRSDFKETNWIVPGNINKLFDTV
-                     NHGILCHIMRRKIRDKKLLKLIAGGLKAKIHMPYGNIEESNLVTPQGRILSPILSNIY
-                     LHEFDIWIEERIQQYNLGRKETRGWVLLRKQGKMRKARLHSDPFDPLYRRMEYRRYGD
-                     DFLIAIRGPLSDAKAIRQECETFLREKLKLLLNMEKTHIKHISVGIPFLGHRIGRRVV
-                     HTKQRYQTQEGWRWRIKKKVILTMDADMNQLKLRLQQQAYLAGNGDPLPNFGLMSLPQ
-                     SEANRRMNSILRGYANWYQFAGNKRRAIAYLAYVLRSSLAKMFAAKFKLHSLKKVFQI
-                     AGNDLGRALEARYPVGVTDSQVEAWQQSVSGKGTPRDILGFWEISQRNRVRSRLLGHT
-                     KKR"
      exon            85569..86074
                      /gene="cox2"
                      /locus_tag="MpKit2_Mp033"
                      /gene_synonym="coxII"
                      /number=3
-     gene            86239..86568
-                     /gene="orf109"
-                     /locus_tag="MpKit2_Mp035"
      CDS             86239..86568
                      /gene="orf109"
                      /locus_tag="MpKit2_Mp035"
@@ -830,10 +757,14 @@ FEATURES             Location/Qualifiers
                      /translation="MICFIFTYKDFIIKMSTFWQNLWLISLFIVFYVLGMSFVVWLLL
                      RSASIKNFIYTLVAGVAEAAAQATQTEFNYHACKRYTKACNDADIPVNPHKIEELTTP
                      RGGPGRN"
-     gene            86825..89456
+     gene            86239..86568
+                     /gene="orf109"
+                     /locus_tag="MpKit2_Mp035"
+     exon            86825..86995
                      /gene="cox3"
                      /locus_tag="MpKit2_Mp036"
                      /gene_synonym="coxIII"
+                     /number=1
      CDS             join(86825..86995,87898..88351,89284..89456)
                      /gene="cox3"
                      /locus_tag="MpKit2_Mp036"
@@ -846,11 +777,10 @@ FEATURES             Location/Qualifiers
                      AFFHSSLAPTVEIGAIWPPKGISVLDPWGIPFLNTLILLSSGAAVTWAHHAILAGLKQ
                      QAVYALIATVFLALVFTGFQGIEYIEAPFTISDGIYGSTFFLATGFHGFHVIIGTIFL
                      IICGIRQYLGHFTPKHHFGFEAAAFYWHFVDVVWLFLFVSIYWWGGN"
-     exon            86825..86995
+     gene            86825..89456
                      /gene="cox3"
                      /locus_tag="MpKit2_Mp036"
                      /gene_synonym="coxIII"
-                     /number=1
      intron          86996..87897
                      /gene="cox3"
                      /locus_tag="MpKit2_Mp036"
@@ -873,9 +803,6 @@ FEATURES             Location/Qualifiers
                      /locus_tag="MpKit2_Mp036"
                      /gene_synonym="coxIII"
                      /number=3
-     gene            89489..90007
-                     /gene="orf172"
-                     /locus_tag="MpKit2_Mp037"
      CDS             89489..90007
                      /gene="orf172"
                      /locus_tag="MpKit2_Mp037"
@@ -887,9 +814,9 @@ FEATURES             Location/Qualifiers
                      MKIFRSNYYAKSSLLGKTLEAQFLRKAFYGGHTDVYKPYGENLYVYDSNSLYPFSMTK
                      KCPVVSGPMIEASTKGKNVFFEANIECPLDFNRPFLPFRLPQLKYLIFPTGNWKGTYY
                      SKKLKYAKSLGV"
-     gene            complement(93498..93683)
-                     /gene="orf61"
-                     /locus_tag="MpKit2_Mp038"
+     gene            89489..90007
+                     /gene="orf172"
+                     /locus_tag="MpKit2_Mp037"
      CDS             complement(93498..93683)
                      /gene="orf61"
                      /locus_tag="MpKit2_Mp038"
@@ -899,9 +826,9 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75174.1"
                      /translation="MVNLTVGNKNKSFTDQVGGFEGAHIQLPESCGNGIFCTNTCYNN
                      KGKRLAPGPVKLKHFWP"
-     gene            95094..96080
-                     /gene="nad1"
-                     /locus_tag="MpKit2_Mp039"
+     gene            complement(93498..93683)
+                     /gene="orf61"
+                     /locus_tag="MpKit2_Mp038"
      CDS             95094..96080
                      /gene="nad1"
                      /locus_tag="MpKit2_Mp039"
@@ -914,9 +841,9 @@ FEATURES             Location/Qualifiers
                      VILCAGSCNFSEIVLAQTRIWFVFPLFPVFLMFFISCLAETNRAPFDLPEAEAELVAG
                      YNVEYSSMGFALFFLGEYANMILMSSLCTLLFLGGWLPILDIPIFQVIPGSIWFSIKV
                      LFFLFVYIWVRAAFPRYRYDQLMRLGWKVFLPLSLAWVVFVSGVLVAFEWLP"
-     gene            97958..98422
-                     /gene="orf154"
-                     /locus_tag="MpKit2_Mp040"
+     gene            95094..96080
+                     /gene="nad1"
+                     /locus_tag="MpKit2_Mp039"
      CDS             97958..98422
                      /gene="orf154"
                      /locus_tag="MpKit2_Mp040"
@@ -926,9 +853,13 @@ FEATURES             Location/Qualifiers
                      /translation="MDIVTEHLKRGRYYAPGKHAGPTCFSKNTSKNNAFRAKIKDLNR
                      KIESVFFGCAHNQPLIALVYYKQREQIVRESKLQGKNTRIELSFLLRNLTSEDPNSTY
                      TKEKIYELITDYHDGRQELLFFFWNHLVDTVNFTEILVDRKSGKEVSAISAN"
-     gene            101003..107497
+     gene            97958..98422
+                     /gene="orf154"
+                     /locus_tag="MpKit2_Mp040"
+     exon            101003..101374
                      /gene="cob"
                      /locus_tag="MpKit2_Mp041"
+                     /number=1
      CDS             join(101003..101374,102807..103217,104097..104137,
                      107107..107497)
                      /gene="cob"
@@ -944,10 +875,9 @@ FEATURES             Location/Qualifiers
                      YFLPVYAILRSIPNKLGGVAAIGLVFVSLLALPFINTSYVRSSSFRPIHQKLFWLLVA
                      DCLLLGWIGCQPVEAPYVTIGQIASVGFFFYFAITPILGKCEARLIKNSNACEARSVL
                      ASFLTSIGLLWW"
-     exon            101003..101374
+     gene            101003..107497
                      /gene="cob"
                      /locus_tag="MpKit2_Mp041"
-                     /number=1
      intron          101375..102806
                      /gene="cob"
                      /locus_tag="MpKit2_Mp041"
@@ -971,44 +901,10 @@ FEATURES             Location/Qualifiers
                      /locus_tag="MpKit2_Mp041"
                      /note="group II"
                      /number=3
-     gene            <104138..106994
-                     /gene="mat-cobi824"
-                     /locus_tag="MpKit2_Mp042"
-                     /gene_synonym="orf961"
-     CDS             <104138..106994
-                     /gene="mat-cobi824"
-                     /locus_tag="MpKit2_Mp042"
-                     /gene_synonym="orf961"
-                     /note="similar to reverse transcriptase; included in
-                     intron; ORF in frame with upstream exon; cob intron 3 ORF"
-                     /codon_start=2
-                     /product="hypothetical protein"
-                     /protein_id="BBD75178.1"
-                     /translation="RGSDPTISATDGNRCLEGVKANPYRNWGVSDLLPRASSLDGKML
-                     FVVPDTSPSRLLTIRGCRLRLGEPAVTSFCRTHASTPNSGGGKGPSEEGPNKTASPSS
-                     QTGKCLGRTTLSASDWLGPKQNWPGGTPELISEASNKALGLDEVRAQDEANPIYGQMS
-                     GAIKSSNLDVPLNPLEFSHLAQLVEKQFIDGKYRHLVREIISKPEVLLTAYNNIKSKP
-                     GNIPGSPESDTLFLRRVASPGISLKWFHETGRKLREGTYEFEPIWRSEGPKTGRAEKR
-                     PLTIANPRDKIIQEAFRMVLEIIYEPRFKDISHGFRRNKGTHSALRDIKMRWKNPSWW
-                     LEFDIRKCFDTINKKILMSILSETIQDNRLESTLNQMWNAKIMDVELGGPGVPQGSLI
-                     SPILTNLYLDRLDREILRIRKELEKGSPRHRRANPVYEQLLYIPKNSVMHMGPAALLR
-                     EKRRRLKIVRRKGIPFADPKDPKFVRIYACRYADDILMAVSGSKALAREVMERVSRFL
-                     KDVLHLEINPEQTRLGHVVEEKATFLGMRLLGPKPSQLHVRSDKATRARNKYRGRVRK
-                     AALELSNGWEKGLKKLGEKLLVCALKRALKEAGKTGNLTLMKPDQEVRKMLEQICREV
-                     VNEVQRPTGIGQDAMFRWARESSKGDIFTNILERDGQGVVRKFDEFVVSVHKLLYPES
-                     RVERKESTGPGPERDAPTNQGQAFRIQIYAPLSRILDKLRARGIINAEGRPTSVPLLA
-                     TQDDVTITQWYGSVAHGFLSYYRCCDNFYKVKKVVDYQLRWSCLHTLSHKIKAKGVGK
-                     VIDKYTHELRVETAKGPRVYFPTPTELRVMGKQFLVKNIKDPERILGLMFLRTTRHPA
-                     DRCSVIGCLESKIEMHHIRALKRSGAGGPKMSIVNSSSDRISGLEALHAALNRKQISL
-                     CREHHKAMHAGDISLQDIDVSVVLNPKPRRGQACDSR"
      exon            107107..107497
                      /gene="cob"
                      /locus_tag="MpKit2_Mp041"
                      /number=4
-     gene            108886..111069
-                     /gene="mat-Mpo1"
-                     /locus_tag="MpKit2_Mp043"
-                     /gene_synonym="orf732"
      CDS             108886..111069
                      /gene="mat-Mpo1"
                      /locus_tag="MpKit2_Mp043"
@@ -1029,10 +925,10 @@ FEATURES             Location/Qualifiers
                      GHPKPNFAYFQYPQSYSVARIASILRGLANYYHLANSKRQCVTRLSYILRTSLAKTYA
                      AKFKLGTAAKVFAKGGRDLSKPIKAKKGRRPLLNRVLGSKTTAHRRRGAGSEGHSPAI
                      PYTRYGQIKLPDTKPLTKNWQPGQARLNCIAKKNLYQNCHREGND"
-     gene            111716..112354
-                     /gene="nad9"
-                     /locus_tag="MpKit2_Mp044"
-                     /gene_synonym="orf212"
+     gene            108886..111069
+                     /gene="mat-Mpo1"
+                     /locus_tag="MpKit2_Mp043"
+                     /gene_synonym="orf732"
      CDS             111716..112354
                      /gene="nad9"
                      /locus_tag="MpKit2_Mp044"
@@ -1044,10 +940,15 @@ FEATURES             Location/Qualifiers
                      NILYTNPNSLFQLLYFLKYHTNTRFKVLIDICGVDYPSRKRRFEVVYNLLSIDYNTRI
                      RILTSVDEITPICSVVSIFPSAGWWERETWDMFGVYFSNHPDLRRILTDYGFEGHPLR
                      KDFPLSGYVEVRYDDSEKRVVSEPIEMTQEFRYFDFASPWEQMSRSDESNQK"
-     gene            112772..120529
+     gene            111716..112354
+                     /gene="nad9"
+                     /locus_tag="MpKit2_Mp044"
+                     /gene_synonym="orf212"
+     exon            112772..113760
                      /gene="atp1"
                      /locus_tag="MpKit2_Mp045"
                      /gene_synonym="atpA"
+                     /number=1
      CDS             join(112772..113760,117097..117157,120038..120529)
                      /gene="atp1"
                      /locus_tag="MpKit2_Mp045"
@@ -1065,45 +966,16 @@ FEATURES             Location/Qualifiers
                      KLELAQYREVAAFAQFGSDLDAATQYLLNRGARLTEILKQAQYSPIPIEKQIVVIYAA
                      VKGYLDQIPVALITHYEQELLKSIDPGLLSAIVQQKNITEQISSQLATFCQKFTQSFL
                      ATHQS"
-     exon            112772..113760
+     gene            112772..120529
                      /gene="atp1"
                      /locus_tag="MpKit2_Mp045"
                      /gene_synonym="atpA"
-                     /number=1
      intron          113761..117096
                      /gene="atp1"
                      /locus_tag="MpKit2_Mp045"
                      /gene_synonym="atpA"
                      /note="group II"
                      /number=1
-     gene            <113762..116959
-                     /gene="mat-atp1i989"
-                     /locus_tag="MpKit2_Mp046"
-     CDS             <113762..116959
-                     /gene="mat-atp1i989"
-                     /locus_tag="MpKit2_Mp046"
-                     /codon_start=1
-                     /product="hypothetical protein"
-                     /protein_id="BBD75182.1"
-                     /translation="CAPTGRSMIQTMVGGEVAGRYYQTTTRSNPKDQSARRIGRADIH
-                     GVQKPINKPSSPVINLVQWVNAASSKYDESSGYKHIPYPRIHSGSAHLTRQGRLLRPS
-                     GVVTEGDKPKAYALGTRNYSKDSFQPPLTEGVHTNEGTGTNFELLTGLRNRWKVKTGK
-                     YEDIFSLIAREDNLILAWNSIRSKPGNLTPGTTPETLDGIDTKWFQDTSSKLKSGTYR
-                     YTPARRVDVPKPNKPGETRPLTVCNPRDKIIQQAFLNVLQPIFEGGSVWQESEQSTYE
-                     NHSREYTQCHLSLTGRKISHFKGEDGSYTKKFLTRHWLLPPIFLNVAHGFRPNRGVHS
-                     ALKEIKQFWGAPNWFLKFAIKKAFDNTNHNLILNLLKQHVADQRVEDELRKMLKARVI
-                     NFVLGEESTMTLGVPQGSVLSPFLFNVAMHHLDVFMIDLKKKHQVPSEKIPNKVYVSE
-                     RRKLLTLAKKQEWGIRKKLRANRDLRKDLKRRGVSLFEYKVNPRNIYYVRYADDFIVG
-                     VQGDKAFTKDTATSISNFIKSSMHFEVSEYIFHTKSGKTPFLGFHLSVGLLGPSVKGK
-                     IAERFARLKARIRGARRGEYKQYLKMVSKTYTKYYRKVLEGHLRQAHQTMLSSKLLKS
-                     GGLTLARQRTIDALEETLNQIKKEAQRGSEGRRPECFPTGFLVSDPAAARRALGNPPA
-                     NPRYQEAEEEWDKEWEFLVSAWGSRALSLARIEPDKEADLFNIMGREDLSKLISLREQ
-                     YHSALEELLSRETSGKMVKYVQGKFAAAGRGEGNANAILASQLTNNRYRSTVYLEMPY
-                     SKIREKLRSVGFIRDEQGAFPKSLPQITELEDIQIIDFFKQKAYGLLNFYQCADNRWE
-                     LIKIVNWMLRYSLLHTLAHKYNTTVSKIMGVYSKSPKVFIEAGNPGEYSMLTGFPTPL
-                     EINTRRKEFLVSGDETPESLEKLLEDRRTLLTQSKAKFDKCCVADCPETNIKLHHIRK
-                     LVKRFKGNIVTINVKGKRTGKQDLDKVRLSALSRKQIPLCPKHHSDFHEGTITLENID
-                     SKYSYPKTLYVGGEQGKLVNIEDVTKQRFLEQKKH"
      exon            117097..117157
                      /gene="atp1"
                      /locus_tag="MpKit2_Mp045"
@@ -1115,42 +987,11 @@ FEATURES             Location/Qualifiers
                      /gene_synonym="atpA"
                      /note="group II"
                      /number=2
-     gene            <117158..119887
-                     /gene="mat-atp1i1050"
-                     /locus_tag="MpKit2_Mp047"
-     CDS             <117158..119887
-                     /gene="mat-atp1i1050"
-                     /locus_tag="MpKit2_Mp047"
-                     /note="atpA intron 2 ORF; similar to reverse
-                     transcriptase; included in intron"
-                     /codon_start=1
-                     /product="hypothetical protein"
-                     /protein_id="BBD75183.1"
-                     /translation="VRRDVCGIGESGAHRRPLRQSQGLRGSWTFPTPSSNTVGDLNRA
-                     SSGESSEIRVEAPYHGLSVSTRPYPFDTVSPSPDTKAQVHGRFSGIGGRLPAGIRSLA
-                     LRNVDPRTSAASSFGGSLQRHNYSSLSKDLRAAAGAEMEVENPELAGGCAEKQNPVNA
-                     GPNTFCIEDVQAKASVSSSFHLESTDSIAKVLASKRSDKGKYQDLFSLIISPENLKQA
-                     WLEIRNKTGNLTPGGTGETGEDWFTETSISFNKGIYKYQLARKVGIPGERRPLTIASP
-                     RDKIIQQAFKRILEPIFEGYVVGVTVPRNQGNDMVKHWILPVVFSNLSHGFRPGKSAH
-                     SALQQMQFGWRDVHWLLDYDVRKAFDNVNHHVLCAALEEQIADRRVIDEIRKMLNVKG
-                     INFDIQETLGTPQGSVLSPFLFNVYMHKFDQFMHNLIAHYDRSGKRLINPEWKEVSRV
-                     RADEKGQLSDQATRNRQRRLAAARKGIKRYIYHPANIKIRYVRYADDFLVGIEGPKDL
-                     SKTIRGEINDFLQSALHLEIKKDNLVHARSDWVRFIGFDIQARMTGSCFTKGKELEAI
-                     NRFKQRARRAKEKSHKKYQSMMNKVGASIQRRTIEDTFARAEQTYLKQVQVAVGAETL
-                     SRSQALDALQESLNVLRHEYSWEQGNGPAQMPENYRNTDSASIREVAGQWIREAKSLG
-                     NLRVEQEVRQALKDLYGVDIVEKVEELSKFLDNLDSGRGKITRYIKDKYKGKSAAIAS
-                     VNLYIRCPISHILECLRSQNIVAKNTRRPIAVTTISNLDDLTIIDWFKSKAHGILSYY
-                     KCAHNIWEVRDLVNYHLRYSLLSTLALKHKSSISGIIRGYGKAPKIRTINEKSQESTE
-                     FPTVHRVNSTRRGFNTKPISLITLQDFQDLLMRPCVARKQYYDPLHAAKRQNR"
      exon            120038..120529
                      /gene="atp1"
                      /locus_tag="MpKit2_Mp045"
                      /gene_synonym="atpA"
                      /number=3
-     gene            122558..122818
-                     /gene="orf86"
-                     /locus_tag="MpKit2_Mp048"
-                     /gene_synonym="orf86b"
      CDS             122558..122818
                      /gene="orf86"
                      /locus_tag="MpKit2_Mp048"
@@ -1160,9 +1001,10 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75184.1"
                      /translation="MGYGCRSKYTGVHLAGSCKQIKTYPVGIQRNIIWVITSFFLISS
                      SFSRNGSLNSSAYFIFLFFNIVTKFIKIESCFLFYAVRKVAN"
-     gene            complement(123636..123932)
-                     /gene="orf62"
-                     /locus_tag="MpKit2_Mp049"
+     gene            122558..122818
+                     /gene="orf86"
+                     /locus_tag="MpKit2_Mp048"
+                     /gene_synonym="orf86b"
      CDS             complement(123636..123932)
                      /gene="orf62"
                      /locus_tag="MpKit2_Mp049"
@@ -1171,9 +1013,9 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75185.1"
                      /translation="MSEIAKWLNTRFQLTLIPKENSNTEFVGPCIFREDGDNTKVYLG
                      LEPPYSIPILECKHAYCQNKYRNSEILTIFNHHIMAVEEQEDSSADNLTLSEYY"
-     gene            complement(124415..124825)
-                     /gene="orf136"
-                     /locus_tag="MpKit2_Mp050"
+     gene            complement(123636..123932)
+                     /gene="orf62"
+                     /locus_tag="MpKit2_Mp049"
      CDS             complement(124415..124825)
                      /gene="orf136"
                      /locus_tag="MpKit2_Mp050"
@@ -1183,9 +1025,9 @@ FEATURES             Location/Qualifiers
                      /translation="MKKFDILDFLYIKSQDTQILRYYISKNPTNYGGLSLTNGAEGKT
                      STMAKSLNTTPTLDTMPMFTEHVCFAAYSIDMQKILHNMKLKTNLEYPDLLFDHEGPD
                      CLPLIKEAYGFVDKSFWVLPGRGKELFKDVKKVR"
-     gene            complement(125084..125308)
-                     /gene="orf74"
-                     /locus_tag="MpKit2_Mp051"
+     gene            complement(124415..124825)
+                     /gene="orf136"
+                     /locus_tag="MpKit2_Mp050"
      CDS             complement(125084..125308)
                      /gene="orf74"
                      /locus_tag="MpKit2_Mp051"
@@ -1194,14 +1036,20 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75187.1"
                      /translation="MLDQFIKYRLKLKENNKLGAFTFQIVLNGIFGRTNSIYFALYEP
                      SLHGSVCGQLIMLEVFTEMVSDDLLWCNTD"
-     gene            complement(126927..143791)
+     gene            complement(125084..125308)
+                     /gene="orf74"
+                     /locus_tag="MpKit2_Mp051"
+     exon            complement(126927..127190)
                      /gene="cox1"
                      /locus_tag="MpKit2_Mp052"
                      /gene_synonym="coxI"
-     CDS             complement(join(126927..127190,128229..128417,
-                     130119..130505,131568..131672,132813..132925,
-                     135726..135841,136899..136918,137956..138152,
-                     140761..140894,143748..143791))
+                     /number=10
+     CDS             join(complement(143748..143791),
+                     complement(140761..140894),complement(137956..138152),
+                     complement(136899..136918),complement(135726..135841),
+                     complement(132813..132925),complement(131568..131672),
+                     complement(130119..130505),complement(128229..128417),
+                     complement(126927..127190))
                      /gene="cox1"
                      /locus_tag="MpKit2_Mp052"
                      /gene_synonym="coxI"
@@ -1218,11 +1066,10 @@ FEATURES             Location/Qualifiers
                      FAGFYYWIGKITGLQYPETLGQIHFWITFFGVNLTFFPMHFLGLAGMPRRIPDYPDAY
                      AGWNAFSSFGSYVSVVGIFCFFVVVFLTLTSENKCAPSPWAVEQNSTTLEWMVPSPPA
                      FHTFEELPAIKESI"
-     exon            complement(126927..127190)
+     gene            complement(126927..143791)
                      /gene="cox1"
                      /locus_tag="MpKit2_Mp052"
                      /gene_synonym="coxI"
-                     /number=10
      intron          complement(127191..128228)
                      /gene="cox1"
                      /locus_tag="MpKit2_Mp052"
@@ -1240,22 +1087,6 @@ FEATURES             Location/Qualifiers
                      /gene_synonym="coxI"
                      /note="group IB2"
                      /number=8
-     gene            complement(129324..>130118)
-                     /gene="mat-cox1i1149"
-                     /locus_tag="MpKit2_Mp053"
-     CDS             complement(129324..>130118)
-                     /gene="mat-cox1i1149"
-                     /locus_tag="MpKit2_Mp053"
-                     /note="coxI intron 8 ORF; LAGLIDADG orf; included in
-                     intron; ORF in frame with upstream exon; pseudo-maturase"
-                     /codon_start=1
-                     /product="hypothetical protein"
-                     /protein_id="BBD75189.1"
-                     /translation="KLLCTIIAFFEPYPKQNVNYTEAMKQFFVGLIDGDGSIQVNHWR
-                     ETILQFRIIIKLKYTEGNHLMLKQLSKVLNIGQIYIQKKYVFLQIDHKTEIEVVLGIL
-                     TDYPLLTTNAYTRYLFLRFCFLNRISLKEYKFMKHFLEPVFRKLTPLELTNLSYFDNW
-                     FVGFTTAEGCFCIRLNGSHSFSISQASDHYIMEAIKTKFTLPNQVRLIAVKNKKPIYL
-                     IETYNRNSLARVIDFFSRNDIISLGGEKLLQFHKFISAFYKNKKGL"
      exon            complement(130119..130505)
                      /gene="cox1"
                      /locus_tag="MpKit2_Mp052"
@@ -1300,25 +1131,6 @@ FEATURES             Location/Qualifiers
                      /gene_synonym="coxI"
                      /note="group IB4"
                      /number=4
-     gene            complement(135899..>136898)
-                     /gene="mat-cox1i323"
-                     /locus_tag="MpKit2_Mp054"
-                     /gene_synonym="orf340"
-     CDS             complement(135899..>136898)
-                     /gene="mat-cox1i323"
-                     /locus_tag="MpKit2_Mp054"
-                     /gene_synonym="orf340"
-                     /note="coxI intron 4 ORF; LAGLIDADG orf; included in
-                     intron; pseudo-maturase"
-                     /codon_start=2
-                     /product="hypothetical protein"
-                     /protein_id="BBD75190.1"
-                     /translation="KKEAVPCGNIGNNISARCGNILTTEKSAQSGRRPFQLRPKAKTF
-                     STRGQPAWGGAPHQRLNAEYLSFCRWLVGMTDGDGCFSIVLQNGKYNLNFSIAQGKYN
-                     LRILYYIKKILGVGSVNMHKTIGVYRIRDRRKLAEIIFPIFDQYPCLTSKQFHYERFR
-                     QAHRILEDPKLLTEHKYSICEQLRSATLPETYVNPVWTANMAIDIDWLTGFIEAEGSF
-                     FLYNRDGKQRISIAFGLTQKLDRPLLEVIRRRLHIPTQIIERPHFYRLETTHSRAVLG
-                     ISQLFQGRFKGMKSLELKLWSRAVYYKKDREKLEQIRSILQRLHGKMIDKGIVRSI"
      exon            complement(136899..136918)
                      /gene="cox1"
                      /locus_tag="MpKit2_Mp052"
@@ -1341,33 +1153,6 @@ FEATURES             Location/Qualifiers
                      /gene_synonym="coxI"
                      /note="group IIA"
                      /number=2
-     gene            complement(138530..>140760)
-                     /gene="mat-cox1i178"
-                     /locus_tag="MpKit2_Mp055"
-                     /gene_synonym="orf772"
-     CDS             complement(138530..>140760)
-                     /gene="mat-cox1i178"
-                     /locus_tag="MpKit2_Mp055"
-                     /gene_synonym="orf772"
-                     /note="coxI intron 2 ORF; similar to reverse
-                     transcriptase; included in intron"
-                     /codon_start=3
-                     /product="hypothetical protein"
-                     /protein_id="BBD75191.1"
-                     /translation="APGYTSSDKKSYPLFFVPSRLANKLGHRLNLQRRHSNMAYSGAA
-                     SFNRGTAGLPRLGRPERAEGRARITDLTRNARITVDLLSQAAHYGKSTISKPLRRSEL
-                     CTIHCVCTVPGKMWGTLHRYQLSNQLIAQGPNPSGSKIFLGFTKKGSKCLPDTKNKDY
-                     VGAGKITRPNRDGFRRARNSCGFLQSSLAVKEPSSRSYCSIPEVSDNETSSRSNGSAR
-                     PAPKAAWSDRVRMSVSEQIQAYLGPDNRYNGLIHIISDPTFLALCYESIRGKPGTSGS
-                     DAKPLDGPEWFVQVGEKLKKGQFEFSPARRITKPGKKEKRPLGINSPVKKKKCYEEKI
-                     VQKALQLVLEAIYEPIFLDCSHGFRIHRSCHTALKRLCLEGGHYPWVVEGNIRKFFDS
-                     IPHKVILHKISQKVKCHRTLELLQRALRAGYKDPTSGQVISLDEGTSQGSVLSPLLCN
-                     IILHYLDEFVMKLRDRFNKGKSRRINPEYKLLTRRMNANRQDRSLLIKRRLIPSKDPL
-                     DPYFRRILYVRYADDFVILVSGTRLETFAIQASLQNFLHRSLGLELSLEKTVVSHLAN
-                     KGFHFLGTYCKRTRSRHRIFHVRTVRGKTIKQRSTERLRVCAPITKLFYKLKEKGFVK
-                     RNEMGKYVPTARRNLTPLDHADILELYNKKVRGTLNYYSFASNRSSLNQIVHVLHMSC
-                     ALTLALKYKLKTASKTFNRFGKCLTCPATGMILFRPSAYKAIHLYNPSPIARAEQVID
-                     IS"
      exon            complement(140761..140894)
                      /gene="cox1"
                      /locus_tag="MpKit2_Mp052"
@@ -1379,43 +1164,11 @@ FEATURES             Location/Qualifiers
                      /gene_synonym="coxI"
                      /note="group IIA"
                      /number=1
-     gene            complement(141089..>143746)
-                     /gene="mat-cox1i44"
-                     /locus_tag="MpKit2_Mp056"
-                     /gene_synonym="orf885"
-     CDS             complement(141089..>143746)
-                     /gene="mat-cox1i44"
-                     /locus_tag="MpKit2_Mp056"
-                     /gene_synonym="orf885"
-                     /note="coxI intron 1 ORF; similar to reverse
-                     transcriptase; included in intron"
-                     /codon_start=1
-                     /product="hypothetical protein"
-                     /protein_id="BBD75192.1"
-                     /translation="CDAMHAIIAGSNRAGTTGAKPHATQPKVSRRVMSCVGVDGLVSL
-                     GKRILTMRPPFLWSVGGFLPTAYECRSHPNILLCGEKGASLRTETKRSYCGDATSSPD
-                     ALGKTSHSARFRDDGGEGGAGSRPGMSCKPHANGGRDSDSTENRSGNEPPAVTVHMDG
-                     GGWRRKLETLERNEKSGKFENIYSICTDPNFLIAAYEQIKSHTGNMTPEGGEERENLF
-                     LRQVASPLESLDRAWFERTAELLRSEQFRFKPARRIRIPTPNKPREFRPLTIGSDNIV
-                     QQAMKIVMEHIYEPKFLDTSHGFRPGRGCHSGLEQICLKWTGASWFLEFDIKRCFNSM
-                     DRHKLVFILQKDIEDQRWMDLVHKLFTAGLVGGELGGPYPLQGSVLSPWSSPPWALAP
-                     LFCNIYLHELDQEVAKMANELSRSRKRRVDKRTTAATRTPRTKAFRALTPQAEIMRVR
-                     RKAARGLSPTDRKDPNYARAFYVRYAGNFLLGIAGPRELVATVKSRIVQFVNSELHLE
-                     LTGGSISHISAESVKFLGMEIKVVPSSKLRRRFGKAMEKRRRVRNRIFTLKVQKRKRQ
-                     DSLVHDALVRALGKLSRKHNSAGLAKLLSPKSPEMAELAKALLREMRADNELVTDIRD
-                     SQKNFHLALASRIDFAPDEAREAMENLERKLDKWCDECEVRTPFDKDREKARREHVGR
-                     YEALPLQILAPLKEIRKRLKLWGLITENNKPCCVVRLIQLNDEDIVLWFNSVARDLLN
-                     YYRCCANFYKVRDYVDYFLRWSLIHTMAGKHKTSATKLIRALSIDMVIKDNEGEKIIS
-                     FLSSNEIRRMGRMFLRGIPCGSDMRTLDRIYATFRRSRALRCSVKGRFEDKVEMHHVR
-                     KRLLDAFGRITVVTKKRGYGNGCVQGCHK"
      exon            complement(143748..143791)
                      /gene="cox1"
                      /locus_tag="MpKit2_Mp052"
                      /gene_synonym="coxI"
                      /number=1
-     gene            complement(143788..144339)
-                     /gene="atp4"
-                     /locus_tag="MpKit2_Mp057"
      CDS             complement(143788..144339)
                      /gene="atp4"
                      /locus_tag="MpKit2_Mp057"
@@ -1427,24 +1180,34 @@ FEATURES             Location/Qualifiers
                      GETIKAIFDARSEALLSDLQQWMSYQEAMLSELKKQHELRSISLRSSTQMIGESCIND
                      MVTRCAPKCKQTVKSVLCQQIEQKLKTLLAIQEHSRISLQEKIVTCFRETVCDEFRFS
                      KLRKHQSKLVQQSMVLLKDGVPK"
-     gene            complement(144623..144695)
-                     /gene="trnM(cau)f"
-                     /locus_tag="MpKit2_Mt087"
+     gene            complement(143788..144339)
+                     /gene="atp4"
+                     /locus_tag="MpKit2_Mp057"
      tRNA            complement(144623..144695)
                      /gene="trnM(cau)f"
                      /locus_tag="MpKit2_Mt087"
                      /product="tRNA-Met"
                      /note="initiator"
-                     /anticodon=(pos:complement(144660..144662),aa:Met,seq:cat)
-     gene            complement(146071..149599)
+                     /anticodon="(pos:complement(144660..144662),aa:Met,seq:cat
+                     )"
+     gene            complement(144623..144695)
+                     /gene="trnM(cau)f"
+                     /locus_tag="MpKit2_Mt087"
+     rRNA            join(complement(146071..148041),
+                     complement(148767..149599))
                      /gene="rnl"
                      /locus_tag="MpKit2_Mr068"
                      /gene_synonym="rrn26"
+                     /product="large subunit ribosomal RNA"
      exon            complement(146071..148041)
                      /gene="rnl"
                      /locus_tag="MpKit2_Mr068"
                      /gene_synonym="rrn26"
                      /number=2
+     gene            complement(146071..149599)
+                     /gene="rnl"
+                     /locus_tag="MpKit2_Mr068"
+                     /gene_synonym="rrn26"
      intron          complement(148042..148766)
                      /gene="rnl"
                      /locus_tag="MpKit2_Mr068"
@@ -1456,34 +1219,34 @@ FEATURES             Location/Qualifiers
                      /locus_tag="MpKit2_Mr068"
                      /gene_synonym="rrn26"
                      /number=1
-     gene            complement(150179..150251)
-                     /gene="trnM(cau)f"
-                     /locus_tag="MpKit2_Mt088"
      tRNA            complement(150179..150251)
                      /gene="trnM(cau)f"
                      /locus_tag="MpKit2_Mt088"
                      /product="tRNA-Met"
                      /note="initiator"
-                     /anticodon=(pos:complement(150216..150218),aa:Met,seq:cat)
-     gene            complement(150679..150800)
-                     /gene="rrn5"
-                     /locus_tag="MpKit2_Mr069"
+                     /anticodon="(pos:complement(150216..150218),aa:Met,seq:cat
+                     )"
+     gene            complement(150179..150251)
+                     /gene="trnM(cau)f"
+                     /locus_tag="MpKit2_Mt088"
      rRNA            complement(150679..150800)
                      /gene="rrn5"
                      /locus_tag="MpKit2_Mr069"
                      /product="5S ribosomal RNA"
-     gene            complement(151840..151912)
-                     /gene="trnM(cau)e"
-                     /locus_tag="MpKit2_Mt089"
+     gene            complement(150679..150800)
+                     /gene="rrn5"
+                     /locus_tag="MpKit2_Mr069"
      tRNA            complement(151840..151912)
                      /gene="trnM(cau)e"
                      /locus_tag="MpKit2_Mt089"
                      /product="tRNA-Met"
-                     /anticodon=(pos:complement(151876..151878),aa:Met,seq:cat)
-     gene            complement(order(152791..153700,156108..157172))
-                     /gene="rns"
-                     /locus_tag="MpKit2_Mr070"
-     rRNA            complement(join(152791..153700,156108..157172))
+                     /anticodon="(pos:complement(151876..151878),aa:Met,seq:cat
+                     )"
+     gene            complement(151840..151912)
+                     /gene="trnM(cau)e"
+                     /locus_tag="MpKit2_Mt089"
+     rRNA            join(complement(156108..157172),
+                     complement(152791..153700))
                      /gene="rns"
                      /locus_tag="MpKit2_Mr070"
                      /product="small subunit ribosomal RNA"
@@ -1492,7 +1255,8 @@ FEATURES             Location/Qualifiers
                      /gene="rns"
                      /locus_tag="MpKit2_Mr070"
                      /number=2
-     gene            complement(153701..156107)
+     gene            order(complement(156108..157172),
+                     complement(152791..153700))
                      /gene="rns"
                      /locus_tag="MpKit2_Mr070"
      intron          complement(153701..156107)
@@ -1500,35 +1264,10 @@ FEATURES             Location/Qualifiers
                      /locus_tag="MpKit2_Mr070"
                      /note="group IIA"
                      /number=1
-     gene            complement(154012..155520)
-                     /gene="mat-rrnSi1065"
-                     /locus_tag="MpKit2_Mp058"
-                     /gene_synonym="orf502"
-     CDS             complement(154012..155520)
-                     /gene="mat-rrnSi1065"
-                     /locus_tag="MpKit2_Mp058"
-                     /gene_synonym="orf502"
-                     /note="18S ribosomal RNA intron 1 ORF; similar to reverse
-                     transcriptase; included in intron"
-                     /codon_start=1
-                     /product="hypothetical protein"
-                     /protein_id="BBD75194.1"
-                     /translation="MTKCNYEQLLDPEIFRLAYELKKSKSGNMKPGADKETLDGFSQA
-                     YVEKVVRQLKDESFQFRPSRREFIPKADGKLRSLGIPSPRDKIVQEVMRRILEPVFEP
-                     RFLDSSHGFRPHRSPHTALRQIRRWTGTSWMIEGDIKGYFDNIDHHLLAGFIAELVKD
-                     QRLLGLYWKLVRAGYVNQGKAEPHLLTGVPQGRILSPLLSNIYLHQFDLFMEEIKVKY
-                     TTTGALSKNNPIYSKARNKYYKLVKSFKASSAEIIRARRDMLKMTYGIQTGSRVRYVR
-                     YADDWVIGVTGPKALAVQIKEEVSTFLQEKLKLSLQAEKTRITNLSRSEALFLGTLIS
-                     ITSRKYVQSQKVGGGHRRASLGRIRLCIPIDILIGKLSQMGACDEKGTPKAVTKWIFL
-                     NVGEIINKYMAVFRGYYNYYSFADDIHHLLRIIYILRYSAINTVARKLGLNTAKVIKR
-                     FGVDLIFRDHTNEIKHKLNFPRSLPNKRMNFALSPPSDPRVLFDTSCARIQC"
      exon            complement(156108..157172)
                      /gene="rns"
                      /locus_tag="MpKit2_Mr070"
                      /number=1
-     gene            complement(162531..163121)
-                     /gene="rps4"
-                     /locus_tag="MpKit2_Mp059"
      CDS             complement(162531..163121)
                      /gene="rps4"
                      /locus_tag="MpKit2_Mp059"
@@ -1539,51 +1278,60 @@ FEATURES             Location/Qualifiers
                      FSIQLQTIKKLSLFYGNLPIKKMQRAKTHTYIDKKNSLLFNIEKRLDVILVRLNFCST
                      MFQARQLISHKNICVNYKKVNIPGFQVSNGDLISIQENSLDFFKSNIRQNFQTNRIRR
                      MKPNHLEVNYKTLKAVVLYEPQQIQFPYKIDLDLLD"
-     gene            complement(163151..163221)
-                     /gene="trnG(ucc)"
-                     /locus_tag="MpKit2_Mt090"
+     gene            complement(162531..163121)
+                     /gene="rps4"
+                     /locus_tag="MpKit2_Mp059"
      tRNA            complement(163151..163221)
                      /gene="trnG(ucc)"
                      /locus_tag="MpKit2_Mt090"
                      /product="tRNA-Gly"
                      /note="codon_recognized: GGA"
-                     /anticodon=(pos:complement(163187..163189),aa:Gly,seq:tcc)
-     gene            164080..164163
-                     /gene="trnS(uga)"
-                     /locus_tag="MpKit2_Mt091"
+                     /anticodon="(pos:complement(163187..163189),aa:Gly,seq:tcc
+                     )"
+     gene            complement(163151..163221)
+                     /gene="trnG(ucc)"
+                     /locus_tag="MpKit2_Mt090"
      tRNA            164080..164163
                      /gene="trnS(uga)"
                      /locus_tag="MpKit2_Mt091"
                      /product="tRNA-Ser"
-                     /anticodon=(pos:164114..164116,aa:Ser,seq:tga)
-     gene            complement(164655..164739)
-                     /gene="trnL(uag)"
-                     /locus_tag="MpKit2_Mt092"
+                     /anticodon="(pos:164114..164116,aa:Ser,seq:tga)"
+     gene            164080..164163
+                     /gene="trnS(uga)"
+                     /locus_tag="MpKit2_Mt091"
      tRNA            complement(164655..164739)
                      /gene="trnL(uag)"
                      /locus_tag="MpKit2_Mt092"
                      /product="tRNA-Leu"
-                     /anticodon=(pos:complement(164703..164705),aa:Leu,seq:tag)
-     gene            complement(165489..165561)
-                     /gene="trnK(uuu)"
-                     /locus_tag="MpKit2_Mt093"
+                     /anticodon="(pos:complement(164703..164705),aa:Leu,seq:tag
+                     )"
+     gene            complement(164655..164739)
+                     /gene="trnL(uag)"
+                     /locus_tag="MpKit2_Mt092"
      tRNA            complement(165489..165561)
                      /gene="trnK(uuu)"
                      /locus_tag="MpKit2_Mt093"
                      /product="tRNA-Lys"
-                     /anticodon=(pos:complement(165526..165528),aa:Lys,seq:ttt)
-     gene            complement(166317..166390)
-                     /gene="trnI(cau)"
-                     /locus_tag="MpKit2_Mt094"
+                     /anticodon="(pos:complement(165526..165528),aa:Lys,seq:ttt
+                     )"
+     gene            complement(165489..165561)
+                     /gene="trnK(uuu)"
+                     /locus_tag="MpKit2_Mt093"
      tRNA            complement(166317..166390)
                      /gene="trnI(cau)"
                      /locus_tag="MpKit2_Mt094"
                      /product="tRNA-Ile"
-                     /anticodon=(pos:complement(166354..166356),aa:Ile,seq:cat)
-     gene            complement(166926..170054)
+                     /anticodon="(pos:complement(166354..166356),aa:Ile,seq:cat
+                     )"
+     gene            complement(166317..166390)
+                     /gene="trnI(cau)"
+                     /locus_tag="MpKit2_Mt094"
+     exon            complement(166926..167063)
                      /gene="atp9"
                      /locus_tag="MpKit2_Mp060"
-     CDS             complement(join(166926..167063,169968..170054))
+                     /number=2
+     CDS             join(complement(169968..170054),
+                     complement(166926..167063))
                      /gene="atp9"
                      /locus_tag="MpKit2_Mp060"
                      /note="ATP synthase F0 suubnit c"
@@ -1592,65 +1340,35 @@ FEATURES             Location/Qualifiers
                      /protein_id="BBD75196.1"
                      /translation="MLEGAKLIGAGAATIALAGAAVGIGNVFSSLINSVARNPSLAKQ
                      LFGYAILGFALTEAIALFALMMAFLILFVF"
-     exon            complement(166926..167063)
+     gene            complement(166926..170054)
                      /gene="atp9"
                      /locus_tag="MpKit2_Mp060"
-                     /number=2
      intron          complement(167064..169967)
                      /gene="atp9"
                      /locus_tag="MpKit2_Mp060"
                      /note="group II"
                      /number=1
-     gene            complement(167622..>169967)
-                     /gene="mat-atp9i87"
-                     /locus_tag="MpKit2_Mp061"
-                     /gene_synonym="orf781"
-     CDS             complement(167622..>169967)
-                     /gene="mat-atp9i87"
-                     /locus_tag="MpKit2_Mp061"
-                     /gene_synonym="orf781"
-                     /note="atp9 intron 1 ORF; similar to reverse
-                     transcriptase; included in intron"
-                     /codon_start=1
-                     /product="hypothetical protein"
-                     /protein_id="BBD75197.1"
-                     /translation="VRLGRARLDQRRLTDYRTALALTCSGNRPQGTIAWVSAEFRRTV
-                     FTSASESSVTPSNEGGPEGTKDQLNPLCKQPYGGNCRKQEKSLTNLNDEQTTKRENEG
-                     SPQWTPKRLVPRCQTPGDRGISKNVMGDRSVISTPRDTLGKPSRVYDDARNVKDSEGR
-                     TVDGNVPAEKAFFCQTAHRHVVRRQKERVDQQDRAENGRLRKAEIFFFGSVAESAKAT
-                     TKTKANKGESRPVTPPALGRVFYEDIYNIDNLRAGYKRLKGNVAPGIDGRTKADMTDK
-                     ALEKLSKELRRQAYAPKPAKRIIITKPDGGSRPLSIASTVDKVVQSTLKELVEPHFES
-                     LFRDSSHGFRPGRSCHKALRDLRYSWTALTWLVQIDIKKDFDKIHHDLLIKEMESVLR
-                     SKALQDLMRKLFNAGYIDVYNLTDRTQYNTEGVPQGSIISPLCANIFLHKLDCYVEDI
-                     LIPNYNVGNMRPASAEYKKRLNIHSKDKAFFKYYTELEQAIKNIKHLKWINREQQKKS
-                     ILVKKKYFFENLFFFRNPKVSCPLGRRTLLEMAEKEGLKRLKYLRYADNIILGVIGSK
-                     QDALDIRKAVQNFLQEELKLDINEQKSKILHAKSEMAKYLGALVIYYGTGSVEILSKV
-                     SDVKQIRLRSRPQLIAPIKDLITKALELGYAKKNAKGLARATSNPRLVSSGDKHIVIH
-                     FSSVIRGIVNYYSFVNKRSSLWKVVSIYKKSCALTLARKHGLRSAKAALLKFGPNLRI
-                     TEKGKEVASLYYPTSLKTTGKFHATRFSQVTILEEPYYGVR"
      exon            complement(169968..170054)
                      /gene="atp9"
                      /locus_tag="MpKit2_Mp060"
                      /number=1
-     gene            171496..171566
-                     /gene="trnC(gca)"
-                     /locus_tag="MpKit2_Mt095"
      tRNA            171496..171566
                      /gene="trnC(gca)"
                      /locus_tag="MpKit2_Mt095"
                      /product="tRNA-Cys"
-                     /anticodon=(pos:171528..171530,aa:Cys,seq:gca)
-     gene            complement(173757..173830)
-                     /gene="trnF(gaa)"
-                     /locus_tag="MpKit2_Mt096"
+                     /anticodon="(pos:171528..171530,aa:Cys,seq:gca)"
+     gene            171496..171566
+                     /gene="trnC(gca)"
+                     /locus_tag="MpKit2_Mt095"
      tRNA            complement(173757..173830)
                      /gene="trnF(gaa)"
                      /locus_tag="MpKit2_Mt096"
                      /product="tRNA-Phe"
-                     /anticodon=(pos:complement(173794..173796),aa:Phe,seq:gaa)
-     gene            173849..174562
-                     /gene="rps2"
-                     /locus_tag="MpKit2_Mp062"
+                     /anticodon="(pos:complement(173794..173796),aa:Phe,seq:gaa
+                     )"
+     gene            complement(173757..173830)
+                     /gene="trnF(gaa)"
+                     /locus_tag="MpKit2_Mt096"
      CDS             173849..174562
                      /gene="rps2"
                      /locus_tag="MpKit2_Mp062"
@@ -1662,11 +1380,9 @@ FEATURES             Location/Qualifiers
                      TNWKHMKKVKKHFQDFSAHPKLKDAFTSSPFDYFPRFKKMQKCFEGIMTHNIPDCLVI
                      INANQNSMAILEANQLQIPIVALVDSNIPNRLHKLITYPVPVNDDSIKFVYLFCNLIT
                      KTVILSKRSQRPKVKVKRL"
-     gene            174897..175730
-                     /gene="ccmB"
-                     /locus_tag="MpKit2_Mp063"
-                     /gene_synonym="orf277"
-                     /gene_synonym="yejV"
+     gene            173849..174562
+                     /gene="rps2"
+                     /locus_tag="MpKit2_Mp062"
      CDS             174897..175730
                      /gene="ccmB"
                      /locus_tag="MpKit2_Mp063"
@@ -1681,11 +1397,11 @@ FEATURES             Location/Qualifiers
                      YGHWVLQISGVFCSFPVLQLLYQFDQSKMNWFTIIIGSQIFTLMCGIHSCLALGITSN
                      GWNSLQNLTTLPTLLPLIVFCTSIETEWFHVILLMGYFLLFLFFYPILVSITLQTLLA
                      K"
-     gene            177046..177732
-                     /gene="ccmC"
-                     /locus_tag="MpKit2_Mp064"
-                     /gene_synonym="orf228"
-                     /gene_synonym="yejU"
+     gene            174897..175730
+                     /gene="ccmB"
+                     /locus_tag="MpKit2_Mp063"
+                     /gene_synonym="orf277"
+                     /gene_synonym="yejV"
      CDS             177046..177732
                      /gene="ccmC"
                      /locus_tag="MpKit2_Mp064"
@@ -1699,12 +1415,11 @@ FEATURES             Location/Qualifiers
                      FTLVTGGFWGKPMWGTFWVWDARLTSVLILFFIYLGALRFQEFSADVASIFICIGLIN
                      IPIIKFSVNWWNTLHQPSSISQFGTSIHISMLIPIFLIFASFFFLTGIFFILETRQII
                      LSFYFQRKSQ"
-     gene            178378..179907
-                     /gene="ccmFN"
-                     /locus_tag="MpKit2_Mp065"
-                     /gene_synonym="ccl1"
-                     /gene_synonym="orf509"
-                     /gene_synonym="yejR"
+     gene            177046..177732
+                     /gene="ccmC"
+                     /locus_tag="MpKit2_Mp064"
+                     /gene_synonym="orf228"
+                     /gene_synonym="yejU"
      mRNA            178378..179907
                      /gene="ccmFN"
                      /locus_tag="MpKit2_Mp065"
@@ -1731,11 +1446,11 @@ FEATURES             Location/Qualifiers
                      ILGTFFVRSGLLASVHSFATDSTRGIFLWCFFLLITSISFLFFFKMKQQSSTQLVGAL
                      SVPSSNQDPTVSNPVNQILWHSRSTLIAHSYQFNRLAKLMEGTEGHDKVIVYKASRKP
                      K"
-     gene            180140..181618
-                     /gene="ccmFC"
-                     /locus_tag="MpKit2_Mp066"
+     gene            178378..179907
+                     /gene="ccmFN"
+                     /locus_tag="MpKit2_Mp065"
                      /gene_synonym="ccl1"
-                     /gene_synonym="orf169"
+                     /gene_synonym="orf509"
                      /gene_synonym="yejR"
      mRNA            180140..181618
                      /gene="ccmFC"
@@ -1762,17 +1477,21 @@ FEATURES             Location/Qualifiers
                      EHDGSRPALWQSRPTEGAKVSTNGRGFSSRPTGEGNFFGPKGRRPEMALGFPHTSLPL
                      RKKGFTVLEHNSFSHWLTMFPEKRFYFSNQETSTTKVAIHTNLFTDLYALIGTGSFET
                      GWYTTVIKLPFIFCIWIGFIMASLGGLLSLFRKLTFYRLDWN"
-     gene            complement(182286..182357)
-                     /gene="trnQ(uug)"
-                     /locus_tag="MpKit2_Mt097"
+     gene            180140..181618
+                     /gene="ccmFC"
+                     /locus_tag="MpKit2_Mp066"
+                     /gene_synonym="ccl1"
+                     /gene_synonym="orf169"
+                     /gene_synonym="yejR"
      tRNA            complement(182286..182357)
                      /gene="trnQ(uug)"
                      /locus_tag="MpKit2_Mt097"
                      /product="tRNA-Gln"
-                     /anticodon=(pos:complement(182323..182325),aa:Gln,seq:ttg)
-     gene            184440..184946
-                     /gene="rpl10"
-                     /locus_tag="MpKit2_Mp067"
+                     /anticodon="(pos:complement(182323..182325),aa:Gln,seq:ttg
+                     )"
+     gene            complement(182286..182357)
+                     /gene="trnQ(uug)"
+                     /locus_tag="MpKit2_Mt097"
      CDS             184440..184946
                      /gene="rpl10"
                      /locus_tag="MpKit2_Mp067"
@@ -1784,22 +1503,27 @@ FEATURES             Location/Qualifiers
                      QIKNILCTIKGKTLFKPKEKKQNILPNNQGDWIAQLASSAGPTCILYLTKEAPNNTWS
                      QLLPSASYSQNLVLLYGQDRSTVFNHMDIKKATTLETTSVFQQLFGFMFLPGACFLFL
                      VEQANGPK"
-     gene            complement(185997..186069)
-                     /gene="trnH(gug)"
-                     /locus_tag="MpKit2_Mt098"
+     gene            184440..184946
+                     /gene="rpl10"
+                     /locus_tag="MpKit2_Mp067"
      tRNA            complement(185997..186069)
                      /gene="trnH(gug)"
                      /locus_tag="MpKit2_Mt098"
                      /product="tRNA-His"
-                     /anticodon=(pos:complement(186033..186035),aa:His,seq:gtg)
-     gene            complement(186087..186166)
-                     /gene="trnL(caa)"
-                     /locus_tag="MpKit2_Mt099"
+                     /anticodon="(pos:complement(186033..186035),aa:His,seq:gtg
+                     )"
+     gene            complement(185997..186069)
+                     /gene="trnH(gug)"
+                     /locus_tag="MpKit2_Mt098"
      tRNA            complement(186087..186166)
                      /gene="trnL(caa)"
                      /locus_tag="MpKit2_Mt099"
                      /product="tRNA-Leu"
-                     /anticodon=(pos:complement(186131..186133),aa:Leu,seq:caa)
+                     /anticodon="(pos:complement(186131..186133),aa:Leu,seq:caa
+                     )"
+     gene            complement(186087..186166)
+                     /gene="trnL(caa)"
+                     /locus_tag="MpKit2_Mt099"
 ORIGIN      
         1 ctgcagcggt tgccctgccc tttttgcatt cctcggcgac cgttgatgaa attcacctta
        61 tgaaagttct cagagaccac ttatcgatga gacttcaaag gccagggacc cgggaccaaa
@@ -4906,4 +4630,3 @@ ORIGIN
    186121 gaaacagatt ttgagtctgc cgtgtttgcc gttccaccaa gcgagtcttg gcttttatta
    186181 ggaatagatt gaaaat
 //
-

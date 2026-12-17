@@ -30,17 +30,61 @@ RRNA_ALIASES = {
     "26s": "rrn26", "26srrna": "rrn26", "rrn26": "rrn26", "rrn26s": "rrn26",
 }
 
-AA3_TO_AA1 = {
-    "ala": "A", "arg": "R", "asn": "N", "asp": "D", "cys": "C",
-    "gln": "Q", "glu": "E", "gly": "G", "his": "H", "ile": "I",
-    "leu": "L", "lys": "K", "met": "M", "fmet": "fM", "phe": "F",
-    "pro": "P", "ser": "S", "thr": "T", "trp": "W", "tyr": "Y",
-    "val": "V",
+GENE_SYNONYMS = {
+    "ycf3": "pafI", "pafi": "pafI",
+    "ycf4": "pafII", "pafii": "pafII",
+    "psbn": "pbf1", "pbf1": "pbf1",
+    "clpp1": "clpP", "clpp": "clpP",
+    "lhba": "psbZ", "psbz": "psbZ",
+    "cytb": "cob",
+    "orfx": "mttB", "mttb": "mttB",
+    "rps12_3end": "rps12", "rps12_5end": "rps12",
+    "rps12-3end": "rps12", "rps12-5end": "rps12",
+    "rps12a": "rps12", "rps12b": "rps12",
+}
+
+AA_TO_AA1 = {
+    "ala": "A", "alanine": "A",
+    "arg": "R", "arginine": "R",
+    "asn": "N", "asparagine": "N",
+    "asp": "D", "aspartic": "D", "aspartate": "D",
+    "cys": "C", "cysteine": "C",
+    "gln": "Q", "glutamine": "Q",
+    "glu": "E", "glutamic": "E", "glutamate": "E",
+    "gly": "G", "glycine": "G",
+    "his": "H", "histidine": "H",
+    "ile": "I", "isoleucine": "I",
+    "leu": "L", "leucine": "L",
+    "lys": "K", "lysine": "K",
+    "met": "M", "methionine": "M",
+    "fmet": "fM", "formylmethionine": "fM", "imet": "fM",
+    "phe": "F", "phenylalanine": "F",
+    "pro": "P", "proline": "P",
+    "ser": "S", "serine": "S",
+    "thr": "T", "threonine": "T",
+    "trp": "W", "tryptophan": "W",
+    "tyr": "Y", "tyrosine": "Y",
+    "val": "V", "valine": "V",
 }
 
 
-def canonicalize_gene_name(raw_name, feat_type=""):
-    """Standardize rRNA, tRNA, and CDS gene names identically for GBK and FASTA+BED."""
+def extract_gbk_anticodon(qualifiers):
+    for ac_str in qualifiers.get("anticodon", []):
+        m = re.search(r"seq\s*:\s*([acgut]{3})", str(ac_str), re.IGNORECASE)
+        if m:
+            return m.group(1).upper().replace("T", "U")
+    for prod in qualifiers.get("product", []):
+        m = re.search(r"\(([acgut]{3})\)", str(prod), re.IGNORECASE)
+        if m:
+            return m.group(1).upper().replace("T", "U")
+    for note in qualifiers.get("note", []):
+        m = re.search(r"anticodon[\s:=]+([acgut]{3})\b", str(note), re.IGNORECASE)
+        if m:
+            return m.group(1).upper().replace("T", "U")
+    return None
+
+
+def canonicalize_gene_name(raw_name, feat_type="", anticodon_hint=None):
     if not raw_name:
         return None
     name = str(raw_name).strip()
@@ -53,7 +97,9 @@ def canonicalize_gene_name(raw_name, feat_type=""):
     if not low or low in GENERIC_PLACEHOLDERS:
         return None
 
-    # rRNA aliases (16S -> rrn16, 23S -> rrn23, 4.5S -> rrn4.5, 5S -> rrn5, 18S -> rrn18, 26S -> rrn26)
+    if low in GENE_SYNONYMS:
+        return GENE_SYNONYMS[low]
+
     compact = re.sub(r"[^a-z0-9.]", "", low)
     if compact in RRNA_ALIASES:
         return RRNA_ALIASES[compact]
@@ -65,16 +111,16 @@ def canonicalize_gene_name(raw_name, feat_type=""):
             cand = f"rrn{m_s.group(1)}"
             return RRNA_ALIASES.get(cand, cand)
 
-    # tRNA-Pro / tRNA-Ala(UGC) / tRNA-fMet(CAU)
-    m_trna = re.match(r"^trna[-_\s]*([a-z]{3,4})(?:[-_\s(]*([acgut]{3})\)?)?$", low)
+    m_trna = re.match(r"^trna[-_\s]*([a-z]{3,16})(?:[-_\s(]*([acgut]{3})\)?)?$", low)
+    if not m_trna:
+        m_trna = re.match(r"^([a-z]{3,16})[-_\s]*trna(?:[-_\s(]*([acgut]{3})\)?)?$", low)
     if m_trna:
-        aa3 = m_trna.group(1)
-        ac = m_trna.group(2)
-        if aa3 in AA3_TO_AA1:
-            aa1 = AA3_TO_AA1[aa3]
+        aa_word = m_trna.group(1)
+        ac = m_trna.group(2) or anticodon_hint
+        if aa_word in AA_TO_AA1:
+            aa1 = AA_TO_AA1[aa_word]
             return f"trn{aa1}-{ac.upper().replace('T', 'U')}" if ac else f"trn{aa1}"
 
-    # trnG(UCC), trnA-TGC, trnfM(CAU), trnI-GAU -> trnX-NNN (RNA alphabet U)
     m_trn = re.match(r"^(trn[a-z]{1,2})[-_\s(]+([acgut]{3})\)?$", low)
     if m_trn:
         prefix = m_trn.group(1)
@@ -83,14 +129,17 @@ def canonicalize_gene_name(raw_name, feat_type=""):
         ac = m_trn.group(2).upper().replace("T", "U")
         return f"trn{aa_fmt}-{ac}"
 
-    # Bare trnP / trnfM
     m_bare = re.match(r"^trn([a-z]{1,2})$", low)
     if m_bare:
         aa_part = m_bare.group(1)
         aa_fmt = aa_part[0].upper() if len(aa_part) == 1 else (aa_part[0].lower() + aa_part[1:].upper())
+        if anticodon_hint:
+            return f"trn{aa_fmt}-{anticodon_hint.upper().replace('T', 'U')}"
         return f"trn{aa_fmt}"
 
     safe = re.sub(r"\s+", "_", name_clean)
+    if safe.lower() in GENE_SYNONYMS:
+        return GENE_SYNONYMS[safe.lower()]
     return None if safe.lower() in GENERIC_PLACEHOLDERS else safe
 
 
@@ -106,20 +155,57 @@ def canonicalize_ftype(raw_ftype, gene_name):
         return "tRNA"
     if ft == "rrna":
         return "rRNA"
-    if ft == "exon":
+    if ft in ("exon", ".", "") or re.fullmatch(r"\d+(\.\d+)?", ft):
         g = gene_name.lower()
         if g.startswith("rrn"):
             return "rRNA"
         if g.startswith("trn"):
             return "tRNA"
-        return "CDS"
+        return "CDS" if ft == "exon" else "gene"
     return None
 
 
-def product_to_ncrna_name(product_str, feat_type):
-    if not product_str:
-        return None
-    return canonicalize_gene_name(product_str, feat_type)
+def filter_abutting_trna_introns(parts):
+    if len(parts) < 3:
+        return parts
+    ordered = sorted(parts, key=lambda p: (int(p.start), int(p.end)))
+    keep = []
+    for i, part in enumerate(ordered):
+        s, e = int(part.start), int(part.end)
+        if 0 < i < len(ordered) - 1 and (e - s) > 200:
+            ps, pe = int(ordered[i - 1].start), int(ordered[i - 1].end)
+            ns, ne = int(ordered[i + 1].start), int(ordered[i + 1].end)
+            if (pe - ps) <= 150 and (ne - ns) <= 150 and abs(s - pe) <= 2 and abs(ns - e) <= 2:
+                continue
+        keep.append(part)
+    return keep
+
+
+def subtract_introns_from_span(span_s, span_e, intron_ivs):
+    clipped = []
+    for s, e in intron_ivs:
+        cs, ce = max(span_s, s), min(span_e, e)
+        if cs > span_s and ce < span_e and ce > cs:
+            clipped.append((cs, ce))
+    if not clipped:
+        return []
+    clipped.sort()
+    merged = [clipped[0]]
+    for s, e in clipped[1:]:
+        if s <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], e))
+        else:
+            merged.append((s, e))
+
+    exons = []
+    cur = span_s
+    for is_, ie in merged:
+        if is_ > cur:
+            exons.append((cur, is_))
+        cur = ie
+    if span_e > cur:
+        exons.append((cur, span_e))
+    return exons if len(exons) >= 2 else []
 
 
 def clean_gene_key(name):
@@ -140,7 +226,6 @@ def is_valid_file(path):
 
 
 def standardize_contig_ids(records, sample_id, organelle):
-    """Assign clean, uniform contig IDs (avoiding Geneious urn.local... IDs) and return old->new map."""
     safe_prefix = re.sub(r"[^a-zA-Z0-9._-]", "_", f"{sample_id}_{organelle}")
     id_map = {}
     new_records = []
@@ -189,7 +274,9 @@ def cluster_bed_exons(entries, max_intron_gap=10000):
 
 def standardize_bed_rows(raw_rows):
     """Unified BED cleanup applied identically to both GenBank and FASTA+BED inputs."""
+    explicit_introns = defaultdict(list)
     cleaned = []
+
     for chrom, start, end, raw_name, raw_ftype, strand in raw_rows:
         if end < start:
             start, end = end, start
@@ -197,6 +284,14 @@ def standardize_bed_rows(raw_rows):
             continue
 
         ft_low = (raw_ftype or "").strip().lower()
+        st = strand.strip() if strand and strand.strip() in ("+", "-") else "+"
+
+        if ft_low == "intron":
+            cname = canonicalize_gene_name(raw_name, "")
+            if cname:
+                explicit_introns[(chrom, cname.lower(), st)].append((start, end))
+            continue
+
         if ft_low in SKIP_FEATURE_TYPES:
             continue
 
@@ -208,10 +303,36 @@ def standardize_bed_rows(raw_rows):
         if not ftype:
             continue
 
-        st = strand.strip() if strand and strand.strip() in ("+", "-") else "+"
         cleaned.append([chrom, start, end, cname, ftype, st])
 
-    # Reconcile bare tRNA annotations (e.g. trnP from 'tRNA-Pro') overlapping trnP-UGG on same contig
+    # Reconstruct exons when BED had a full gene span + explicit 'intron' row(s) but no exon rows
+    if explicit_introns:
+        extra_exons = []
+        by_gene_key = defaultdict(list)
+        for row in cleaned:
+            by_gene_key[(row[0], row[3].lower(), row[5])].append(row)
+
+        for (ch, gkey, st), intr_ivs in explicit_introns.items():
+            grows = by_gene_key.get((ch, gkey, st), [])
+            if not grows:
+                continue
+            spec_type = "rRNA" if gkey.startswith("rrn") else ("tRNA" if gkey.startswith("trn") else "CDS")
+            for row in grows:
+                gs, ge = row[1], row[2]
+                has_nested = any(
+                    r is not row and gs <= r[1] and r[2] <= ge and (r[1], r[2]) != (gs, ge)
+                    for r in grows
+                )
+                if has_nested:
+                    continue
+                exons = subtract_introns_from_span(gs, ge, intr_ivs)
+                if exons:
+                    row[4] = "gene"
+                    for es, ee in exons:
+                        extra_exons.append([ch, es, ee, row[3], spec_type, st])
+        cleaned.extend(extra_exons)
+
+    # Reconcile bare tRNA annotations (e.g. trnP) overlapping trnP-UGG on same contig
     ac_trnas = defaultdict(list)
     for row in cleaned:
         nm = row[3]
@@ -298,42 +419,55 @@ def main():
         for record in records:
             chrom = id_map[record.id]
 
+            # Pass 1: enrich tRNA/rRNA names with /anticodon, /product, /note and propagate to 'gene'
             locus_to_ncrna = {}
             coord_to_ncrna = {}
             for feat in record.features:
-                if feat.type in ("rRNA", "tRNA") and "gene" not in feat.qualifiers:
+                if feat.type not in ("rRNA", "tRNA"):
+                    continue
+                if "pseudo" in feat.qualifiers or "pseudogene" in feat.qualifiers:
+                    continue
+                ac_hint = extract_gbk_anticodon(feat.qualifiers) if feat.type == "tRNA" else None
+                raw_cand = (
+                    feat.qualifiers.get("gene", [None])[0]
+                    or feat.qualifiers.get("product", [None])[0]
+                    or feat.qualifiers.get("locus_tag", [None])[0]
+                )
+                nc_name = canonicalize_gene_name(raw_cand, feat.type, anticodon_hint=ac_hint)
+                if nc_name:
                     ltag = feat.qualifiers.get("locus_tag", [None])[0]
-                    prod = feat.qualifiers.get("product", [None])[0]
-                    nc_name = product_to_ncrna_name(prod, feat.type)
-                    if nc_name:
-                        if ltag:
-                            locus_to_ncrna[ltag] = nc_name
-                        coord_to_ncrna[(int(feat.location.start), int(feat.location.end))] = nc_name
+                    if ltag:
+                        locus_to_ncrna[ltag] = nc_name
+                    coord_to_ncrna[(int(feat.location.start), int(feat.location.end))] = nc_name
 
+            # Pass 2: emit features and extract CDS
             for feat in record.features:
                 if feat.type not in ("gene", "CDS", "tRNA", "rRNA"):
                     continue
                 if "pseudo" in feat.qualifiers or "pseudogene" in feat.qualifiers:
                     continue
 
-                if "gene" in feat.qualifiers:
-                    raw_name = feat.qualifiers["gene"][0]
+                ltag = feat.qualifiers.get("locus_tag", [None])[0]
+                ckey = (int(feat.location.start), int(feat.location.end))
+                ac_hint = extract_gbk_anticodon(feat.qualifiers) if feat.type in ("tRNA", "gene") else None
+
+                enriched = locus_to_ncrna.get(ltag) or coord_to_ncrna.get(ckey)
+                if enriched and feat.type in ("gene", "tRNA", "rRNA"):
+                    safe_name = enriched
                 else:
-                    ltag = feat.qualifiers.get("locus_tag", [None])[0]
-                    prod = feat.qualifiers.get("product", [None])[0]
-                    ckey = (int(feat.location.start), int(feat.location.end))
                     raw_name = (
-                        locus_to_ncrna.get(ltag)
-                        or coord_to_ncrna.get(ckey)
-                        or product_to_ncrna_name(prod, feat.type)
+                        feat.qualifiers.get("gene", [None])[0]
+                        or feat.qualifiers.get("product", [None])[0]
                         or ltag
                     )
+                    safe_name = canonicalize_gene_name(raw_name, feat.type, anticodon_hint=ac_hint)
 
-                safe_name = canonicalize_gene_name(raw_name, feat.type)
                 if not safe_name:
                     continue
 
                 parts = list(feat.location.parts) if hasattr(feat.location, "parts") else [feat.location]
+                if feat.type == "tRNA":
+                    parts = filter_abutting_trna_introns(parts)
 
                 if feat.type == "gene" and len(parts) > 1:
                     strands = {("+" if (p.strand is None or p.strand >= 0) else "-") for p in parts}
