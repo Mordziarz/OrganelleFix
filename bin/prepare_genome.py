@@ -27,7 +27,9 @@ RRNA_ALIASES = {
     "rrn4.5": "rrn4.5", "rrn4.5s": "rrn4.5", "rrn45": "rrn4.5",
     "5s": "rrn5", "5srrna": "rrn5", "rrn5": "rrn5", "rrn5s": "rrn5", "rrf": "rrn5",
     "18s": "rrn18", "18srrna": "rrn18", "rrn18": "rrn18", "rrn18s": "rrn18",
+    "rns": "rrn18", "rrns": "rrn18", "ssu": "rrn18", "ssurrna": "rrn18",
     "26s": "rrn26", "26srrna": "rrn26", "rrn26": "rrn26", "rrn26s": "rrn26",
+    "rnl": "rrn26", "rrnl": "rrn26", "lsu": "rrn26", "lsurrna": "rrn26",
 }
 
 GENE_SYNONYMS = {
