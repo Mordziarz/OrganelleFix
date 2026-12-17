@@ -61,7 +61,7 @@ is_low_complexity <- function(seqs) {
     n_acgt <- nchar(acgt)
     if (n_acgt == 0L || (n_acgt / n) < 0.90) return(TRUE)
 
-    chars  <- strsplit(acgt, "", fixed = TRUE)[[1L]]
+    chars  <- base::strsplit(acgt, "", fixed = TRUE)[[1L]]
     counts <- tabulate(match(chars, c("A", "C", "G", "T")), nbins = 4L)
     if (max(counts) / n_acgt > 0.80) return(TRUE)
 
@@ -300,6 +300,9 @@ find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
       unlink(subject_tmp)
       if (status != 0L || !file.exists(blast_out) ||
           is.na(file.info(blast_out)$size) || file.info(blast_out)$size == 0) {
+        if (status != 0L) {
+          warning(sprintf("[REPEATS] blastn exited with status %d for %s (%s)", status, seq_id, tp))
+        }
         unlink(blast_out)
         next
       }
@@ -352,10 +355,10 @@ find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
     seq_dt <- seq_dt[Gap >= min_spacer & Length >= min_len & Identity >= min_identity]
     if (nrow(seq_dt) == 0L) next
 
-    # 2. Sequence-level low-complexity / SSR / N-stretch filter
+    # 2. Sequence-level low-complexity / SSR / N-stretch filter (vectorized substring!)
     n_pre_lc <- nrow(seq_dt)
-    arm1_seq <- substr(seq_str, seq_dt$Start1, seq_dt$End1)
-    arm2_seq <- substr(seq_str, seq_dt$Start2, seq_dt$End2)
+    arm1_seq <- substring(seq_str, seq_dt$Start1, seq_dt$End1)
+    arm2_seq <- substring(seq_str, seq_dt$Start2, seq_dt$End2)
     lc_mask  <- is_low_complexity(arm1_seq) | is_low_complexity(arm2_seq)
     seq_dt   <- seq_dt[!lc_mask]
     n_lc_drop <- n_pre_lc - nrow(seq_dt)
