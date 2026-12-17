@@ -54,7 +54,6 @@ if (nrow(dt) == 0L) {
   quit(save = "no", status = 0)
 }
 
-# Optional comparison_group metadata
 group_map <- character(0)
 if (nzchar(samples_table) && file.exists(samples_table)) {
   st <- tryCatch(fread(samples_table, data.table = TRUE), error = function(e) data.table())
@@ -92,7 +91,6 @@ copy_palette <- c(
   "Multi-copy (3+)" = unname(gc_cols["3+"])
 )
 
-# Preserve input gene order (top to bottom)
 gene_ord <- unique(dt$gene)
 grp_ord  <- unique(dt$functional_group)
 dt[, gene := factor(gene, levels = rev(gene_ord))]
@@ -101,26 +99,30 @@ dt[, functional_group := factor(functional_group, levels = grp_ord)]
 n_sp <- length(unique(dt$sample_id))
 n_g  <- length(gene_ord)
 
-# ------------------------------------------------------------------
-# 1. Full pan-gene copy-number heatmap
-# ------------------------------------------------------------------
-hm_w <- min(18, max(plot_width * 0.75, n_sp * 0.75 + 4.0))
-hm_h <- min(38, max(plot_height, n_g * 0.19 + 2.2))
+hm_w <- min(18, max(plot_width * 0.85, n_sp * 0.85 + 5.2))
+hm_h <- min(38, max(plot_height, n_g * 0.19 + 2.4))
 
+base_hm_theme <- theme_bw(base_size = 9.5) +
+  theme(
+    axis.text.x     = element_text(angle = 45, hjust = 1, face = "italic", size = 9),
+    axis.text.y     = element_text(face = "italic", size = 8.0),
+    strip.text.y    = element_text(angle = 0, face = "bold", size = 8.2),
+    strip.text.x    = element_text(face = "bold", size = 9),
+    panel.grid      = element_blank(),
+    legend.position = "top",
+    legend.title    = element_text(size = 9, face = "bold"),
+    legend.text     = element_text(size = 8.5),
+    plot.margin     = margin(t = 10, r = 14, b = 10, l = 20)
+  )
+
+# 1. Full pan-gene copy-number heatmap
 p_full <- ggplot(dt, aes(x = sample_id, y = gene, fill = copy_class)) +
   geom_tile(color = "white", linewidth = 0.35) +
   geom_text(aes(label = cell_lbl), size = 2.6, color = "white", fontface = "bold") +
   scale_fill_manual(values = copy_palette, drop = FALSE) +
   labs(title = "", x = NULL, y = NULL, fill = "Gene Copy Number") +
-  theme_bw(base_size = 9.5) +
-  theme(
-    axis.text.x        = element_text(angle = 45, hjust = 1, face = "italic", size = 9),
-    axis.text.y        = element_text(face = "italic", size = 7.5),
-    strip.text.y       = element_text(angle = 0, face = "bold", size = 8),
-    strip.text.x       = element_text(face = "bold", size = 9),
-    panel.grid         = element_blank(),
-    legend.position    = "top"
-  )
+  base_hm_theme +
+  guides(fill = guide_legend(nrow = 1))
 
 if (use_grp_facets) {
   p_full <- p_full + facet_grid(functional_group ~ Comparison_Group, scales = "free", space = "free")
@@ -130,14 +132,12 @@ if (use_grp_facets) {
 
 save_custom_plot(p_full, paste0(organelle, "_gene_copy_heatmap"), plot_format, hm_w, hm_h, plot_dpi)
 
-# ------------------------------------------------------------------
-# 2. Focused heatmap of variable genes (lost or duplicated across taxa)
-# ------------------------------------------------------------------
+# 2. Focused heatmap of variable genes
 if (n_sp >= 2L) {
   var_genes <- dt[, .(n_states = uniqueN(copy_count)), by = gene][n_states >= 2L]$gene
   if (length(var_genes) > 0L) {
     vdt <- dt[gene %in% var_genes]
-    vh  <- min(28, max(5.0, length(var_genes) * 0.25 + 2.2))
+    vh  <- min(28, max(5.0, length(var_genes) * 0.28 + 2.4))
 
     p_var <- ggplot(vdt, aes(x = sample_id, y = gene, fill = copy_class)) +
       geom_tile(color = "white", linewidth = 0.4) +
@@ -145,14 +145,8 @@ if (n_sp >= 2L) {
                 size = 2.8, color = "white", fontface = "bold") +
       scale_fill_manual(values = copy_palette, drop = FALSE) +
       labs(title = "", x = NULL, y = NULL, fill = "Gene Copy Number") +
-      theme_bw(base_size = 10) +
-      theme(
-        axis.text.x     = element_text(angle = 45, hjust = 1, face = "italic", size = 9.5),
-        axis.text.y     = element_text(face = "italic", size = 8.5),
-        strip.text.y    = element_text(angle = 0, face = "bold", size = 8.5),
-        panel.grid      = element_blank(),
-        legend.position = "top"
-      )
+      base_hm_theme +
+      guides(fill = guide_legend(nrow = 1))
 
     if (use_grp_facets) {
       p_var <- p_var + facet_grid(functional_group ~ Comparison_Group, scales = "free", space = "free")
@@ -164,9 +158,7 @@ if (n_sp >= 2L) {
   }
 }
 
-# ------------------------------------------------------------------
 # 3. Intron-containing genes heatmap
-# ------------------------------------------------------------------
 intr_genes <- dt[copy_count > 0L, .(max_i = max(max_introns, na.rm = TRUE)), by = gene][max_i >= 1L]$gene
 if (length(intr_genes) > 0L) {
   idt <- copy(dt[gene %in% intr_genes])
@@ -190,21 +182,15 @@ if (length(intr_genes) > 0L) {
     "3+ introns"  = "#1B4F72"
   )
 
-  ih <- min(28, max(5.0, length(intr_genes) * 0.28 + 2.2))
+  ih <- min(28, max(5.2, length(intr_genes) * 0.28 + 2.4))
 
   p_intr <- ggplot(idt, aes(x = sample_id, y = gene, fill = intron_class)) +
     geom_tile(color = "white", linewidth = 0.4) +
     geom_text(aes(label = intr_lbl), size = 2.8, color = "white", fontface = "bold") +
     scale_fill_manual(values = intron_palette, drop = FALSE) +
     labs(title = "", x = NULL, y = NULL, fill = "Introns per Gene") +
-    theme_bw(base_size = 10) +
-    theme(
-      axis.text.x     = element_text(angle = 45, hjust = 1, face = "italic", size = 9.5),
-      axis.text.y     = element_text(face = "italic", size = 8.5),
-      strip.text.y    = element_text(angle = 0, face = "bold", size = 8.5),
-      panel.grid      = element_blank(),
-      legend.position = "top"
-    )
+    base_hm_theme +
+    guides(fill = guide_legend(nrow = 1))
 
   if (use_grp_facets) {
     p_intr <- p_intr + facet_grid(functional_group ~ Comparison_Group, scales = "free", space = "free")

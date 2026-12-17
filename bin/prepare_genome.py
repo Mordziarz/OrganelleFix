@@ -2,39 +2,128 @@
 import argparse
 import os
 import re
-import shutil
 import sys
 from collections import Counter, defaultdict
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
+GENERIC_PLACEHOLDERS = {
+    "unnamed", "na", "none", ".", "gene", "cds", "trna", "rrna",
+    "exon", "intron", "misc_feature", "repeat_region", "source",
+    "region", "regulatory", "orf", "unknown",
+}
 
-def sanitize_name(name):
-    if not name:
-        return "unnamed"
-    cleaned = re.sub(r"\s+", "_", str(name).strip())
-    return cleaned if cleaned else "unnamed"
+SKIP_FEATURE_TYPES = {
+    "intron", "repeat_region", "misc_feature", "source", "region",
+    "regulatory", "ncrna", "origin", "rep_origin", "mat_peptide",
+    "sig_peptide", "transit_peptide", "5'utr", "3'utr", "promoter",
+}
+
+RRNA_ALIASES = {
+    "16s": "rrn16", "16srrna": "rrn16", "rrn16": "rrn16", "rrn16s": "rrn16", "rrs": "rrn16",
+    "23s": "rrn23", "23srrna": "rrn23", "rrn23": "rrn23", "rrn23s": "rrn23", "rrl": "rrn23",
+    "45s": "rrn4.5", "4.5s": "rrn4.5", "4.5srrna": "rrn4.5", "45srrna": "rrn4.5",
+    "rrn4.5": "rrn4.5", "rrn4.5s": "rrn4.5", "rrn45": "rrn4.5",
+    "5s": "rrn5", "5srrna": "rrn5", "rrn5": "rrn5", "rrn5s": "rrn5", "rrf": "rrn5",
+    "18s": "rrn18", "18srrna": "rrn18", "rrn18": "rrn18", "rrn18s": "rrn18",
+    "26s": "rrn26", "26srrna": "rrn26", "rrn26": "rrn26", "rrn26s": "rrn26",
+}
+
+AA3_TO_AA1 = {
+    "ala": "A", "arg": "R", "asn": "N", "asp": "D", "cys": "C",
+    "gln": "Q", "glu": "E", "gly": "G", "his": "H", "ile": "I",
+    "leu": "L", "lys": "K", "met": "M", "fmet": "fM", "phe": "F",
+    "pro": "P", "ser": "S", "thr": "T", "trp": "W", "tyr": "Y",
+    "val": "V",
+}
+
+
+def canonicalize_gene_name(raw_name, feat_type=""):
+    """Standardize rRNA, tRNA, and CDS gene names identically for GBK and FASTA+BED."""
+    if not raw_name:
+        return None
+    name = str(raw_name).strip()
+    name = re.sub(r"^gene=", "", name, flags=re.IGNORECASE).strip()
+    name_clean = re.sub(r"\s+", " ", name).strip()
+    name_clean = re.sub(r"([_-](copy|exon|part|frag)\d*)$", "", name_clean, flags=re.IGNORECASE)
+    name_clean = re.sub(r"(_\d+)$", "", name_clean).strip()
+
+    low = name_clean.lower()
+    if not low or low in GENERIC_PLACEHOLDERS:
+        return None
+
+    # rRNA aliases (16S -> rrn16, 23S -> rrn23, 4.5S -> rrn4.5, 5S -> rrn5, 18S -> rrn18, 26S -> rrn26)
+    compact = re.sub(r"[^a-z0-9.]", "", low)
+    if compact in RRNA_ALIASES:
+        return RRNA_ALIASES[compact]
+
+    ft_low = (feat_type or "").strip().lower()
+    if ft_low == "rrna" or "ribosomal rna" in low or "rrna" in low:
+        m_s = re.search(r"(\d+(?:\.\d+)?)\s*s\b", low)
+        if m_s:
+            cand = f"rrn{m_s.group(1)}"
+            return RRNA_ALIASES.get(cand, cand)
+
+    # tRNA-Pro / tRNA-Ala(UGC) / tRNA-fMet(CAU)
+    m_trna = re.match(r"^trna[-_\s]*([a-z]{3,4})(?:[-_\s(]*([acgut]{3})\)?)?$", low)
+    if m_trna:
+        aa3 = m_trna.group(1)
+        ac = m_trna.group(2)
+        if aa3 in AA3_TO_AA1:
+            aa1 = AA3_TO_AA1[aa3]
+            return f"trn{aa1}-{ac.upper().replace('T', 'U')}" if ac else f"trn{aa1}"
+
+    # trnG(UCC), trnA-TGC, trnfM(CAU), trnI-GAU -> trnX-NNN (RNA alphabet U)
+    m_trn = re.match(r"^(trn[a-z]{1,2})[-_\s(]+([acgut]{3})\)?$", low)
+    if m_trn:
+        prefix = m_trn.group(1)
+        aa_part = prefix[3:]
+        aa_fmt = aa_part[0].upper() if len(aa_part) == 1 else (aa_part[0].lower() + aa_part[1:].upper())
+        ac = m_trn.group(2).upper().replace("T", "U")
+        return f"trn{aa_fmt}-{ac}"
+
+    # Bare trnP / trnfM
+    m_bare = re.match(r"^trn([a-z]{1,2})$", low)
+    if m_bare:
+        aa_part = m_bare.group(1)
+        aa_fmt = aa_part[0].upper() if len(aa_part) == 1 else (aa_part[0].lower() + aa_part[1:].upper())
+        return f"trn{aa_fmt}"
+
+    safe = re.sub(r"\s+", "_", name_clean)
+    return None if safe.lower() in GENERIC_PLACEHOLDERS else safe
+
+
+def canonicalize_ftype(raw_ftype, gene_name):
+    ft = (raw_ftype or "").strip().lower()
+    if ft in SKIP_FEATURE_TYPES:
+        return None
+    if ft == "gene":
+        return "gene"
+    if ft == "cds":
+        return "CDS"
+    if ft == "trna":
+        return "tRNA"
+    if ft == "rrna":
+        return "rRNA"
+    if ft == "exon":
+        g = gene_name.lower()
+        if g.startswith("rrn"):
+            return "rRNA"
+        if g.startswith("trn"):
+            return "tRNA"
+        return "CDS"
+    return None
 
 
 def product_to_ncrna_name(product_str, feat_type):
     if not product_str:
         return None
-    p = str(product_str).strip()
-    if feat_type == "rRNA":
-        m = re.search(r"(\d+(?:\.\d+)?)\s*S", p, re.IGNORECASE)
-        if m:
-            return f"rrn{m.group(1)}"
-        clean = sanitize_name(p)
-        return clean if re.search(r"(^rrn|rRNA)", clean, re.IGNORECASE) else f"rRNA_{clean}"
-    if feat_type == "tRNA":
-        clean = sanitize_name(p)
-        return clean if re.search(r"(^trn|tRNA)", clean, re.IGNORECASE) else f"tRNA_{clean}"
-    return None
+    return canonicalize_gene_name(product_str, feat_type)
 
 
-def clean_gene_name(name):
-    if not name or name == "unnamed" or str(name).startswith("unnamed_"):
+def clean_gene_key(name):
+    if not name:
         return "unnamed"
     cleaned = re.sub(r"[^a-zA-Z0-9]", "", str(name)).lower()
     return cleaned if cleaned else "unnamed"
@@ -48,6 +137,22 @@ def is_valid_file(path):
         and "NO_" not in os.path.basename(path)
         and os.path.getsize(path) > 0
     )
+
+
+def standardize_contig_ids(records, sample_id, organelle):
+    """Assign clean, uniform contig IDs (avoiding Geneious urn.local... IDs) and return old->new map."""
+    safe_prefix = re.sub(r"[^a-zA-Z0-9._-]", "_", f"{sample_id}_{organelle}")
+    id_map = {}
+    new_records = []
+    n = len(records)
+
+    for idx, rec in enumerate(records, start=1):
+        old_id = rec.id
+        new_id = safe_prefix if n == 1 else f"{safe_prefix}_contig{idx}"
+        id_map[old_id] = new_id
+        new_records.append(SeqRecord(rec.seq, id=new_id, name=new_id, description=""))
+
+    return new_records, id_map
 
 
 def extract_circular_seq(seq_rec, start, end, strand):
@@ -64,7 +169,6 @@ def extract_circular_seq(seq_rec, start, end, strand):
 
 
 def cluster_bed_exons(entries, max_intron_gap=10000):
-    """Fallback clustering when BED lacks enclosing 'gene' intervals."""
     ordered = sorted(entries, key=lambda x: (x["start"], x["end"]))
     clusters = []
     curr_cluster = [ordered[0]]
@@ -83,9 +187,85 @@ def cluster_bed_exons(entries, max_intron_gap=10000):
     return clusters
 
 
+def standardize_bed_rows(raw_rows):
+    """Unified BED cleanup applied identically to both GenBank and FASTA+BED inputs."""
+    cleaned = []
+    for chrom, start, end, raw_name, raw_ftype, strand in raw_rows:
+        if end < start:
+            start, end = end, start
+        if end <= start:
+            continue
+
+        ft_low = (raw_ftype or "").strip().lower()
+        if ft_low in SKIP_FEATURE_TYPES:
+            continue
+
+        cname = canonicalize_gene_name(raw_name, ft_low)
+        if not cname:
+            continue
+
+        ftype = canonicalize_ftype(ft_low, cname)
+        if not ftype:
+            continue
+
+        st = strand.strip() if strand and strand.strip() in ("+", "-") else "+"
+        cleaned.append([chrom, start, end, cname, ftype, st])
+
+    # Reconcile bare tRNA annotations (e.g. trnP from 'tRNA-Pro') overlapping trnP-UGG on same contig
+    ac_trnas = defaultdict(list)
+    for row in cleaned:
+        nm = row[3]
+        if re.match(r"^trn[a-zA-Z]{1,2}-[ACGU]{3}$", nm):
+            bare = nm.split("-")[0].lower()
+            ac_trnas[(row[0], bare)].append((row[1], row[2], nm))
+
+    for row in cleaned:
+        nm = row[3]
+        if re.match(r"^trn[a-zA-Z]{1,2}$", nm):
+            for s2, e2, target_nm in ac_trnas.get((row[0], nm.lower()), []):
+                if not (row[2] + 50 < s2 or row[1] - 50 > e2):
+                    row[3] = target_nm
+                    break
+
+    # Enforce consistent parent ('gene') vs nested disjoint exons ('CDS'/'tRNA'/'rRNA')
+    by_gene = defaultdict(list)
+    for idx, row in enumerate(cleaned):
+        by_gene[(row[0], row[3].lower(), row[5])].append(idx)
+
+    for (ch, gkey, st), idxs in by_gene.items():
+        if len(idxs) < 2:
+            continue
+        coords = [(cleaned[i][1], cleaned[i][2], i) for i in idxs]
+        spec_type = "rRNA" if gkey.startswith("rrn") else ("tRNA" if gkey.startswith("trn") else "CDS")
+        for s, e, i in coords:
+            children = [
+                (cs, ce, ci) for cs, ce, ci in coords
+                if ci != i and s <= cs and ce <= e and (cs, ce) != (s, e)
+            ]
+            if len(children) >= 2:
+                children.sort()
+                disjoint = [children[0]]
+                for cs, ce, ci in children[1:]:
+                    if cs >= disjoint[-1][1]:
+                        disjoint.append((cs, ce, ci))
+                if len(disjoint) >= 2:
+                    cleaned[i][4] = "gene"
+                    for _, _, ci in children:
+                        if cleaned[ci][4] == "gene":
+                            cleaned[ci][4] = spec_type
+
+    ftype_rank = {"gene": 0, "CDS": 1, "rRNA": 2, "tRNA": 3}
+    dedup = sorted(
+        {tuple(r) for r in cleaned},
+        key=lambda r: (r[0], r[1], -r[2], ftype_rank.get(r[4], 9), r[3].lower()),
+    )
+    return dedup
+
+
 def main():
     parser = argparse.ArgumentParser(description="Genome preparation supporting GenBank and FASTA+BED.")
     parser.add_argument("--sample-id", required=True)
+    parser.add_argument("--organelle", default="organelle")
     parser.add_argument("--fasta", default=None)
     parser.add_argument("--gbk", default=None)
     parser.add_argument("--bed", default=None)
@@ -93,6 +273,7 @@ def main():
     args = parser.parse_args()
 
     sample_id = args.sample_id
+    organelle = args.organelle.strip().lower()
     has_fasta = is_valid_file(args.fasta)
     has_gbk = is_valid_file(args.gbk)
     has_bed = is_valid_file(args.bed)
@@ -101,7 +282,7 @@ def main():
         print(f"Error for sample {sample_id}: No valid input files provided!", file=sys.stderr)
         sys.exit(1)
 
-    bed_rows = []
+    raw_bed_rows = []
     cds_records = []
     copy_counts = Counter()
 
@@ -111,10 +292,11 @@ def main():
             print(f"Error for sample {sample_id}: GenBank file contains no records.", file=sys.stderr)
             sys.exit(1)
 
-        SeqIO.write(records, "genome.fasta", "fasta")
+        clean_records, id_map = standardize_contig_ids(records, sample_id, organelle)
+        SeqIO.write(clean_records, "genome.fasta", "fasta")
 
         for record in records:
-            chrom = record.id
+            chrom = id_map[record.id]
 
             locus_to_ncrna = {}
             coord_to_ncrna = {}
@@ -145,18 +327,31 @@ def main():
                         or coord_to_ncrna.get(ckey)
                         or product_to_ncrna_name(prod, feat.type)
                         or ltag
-                        or "unnamed"
                     )
 
-                safe_name = sanitize_name(raw_name)
+                safe_name = canonicalize_gene_name(raw_name, feat.type)
+                if not safe_name:
+                    continue
+
                 parts = list(feat.location.parts) if hasattr(feat.location, "parts") else [feat.location]
 
-                for part in parts:
-                    p_strand = "+" if (part.strand is None or part.strand >= 0) else "-"
-                    bed_rows.append((chrom, int(part.start), int(part.end), safe_name, feat.type, p_strand))
+                if feat.type == "gene" and len(parts) > 1:
+                    strands = {("+" if (p.strand is None or p.strand >= 0) else "-") for p in parts}
+                    span_s = min(int(p.start) for p in parts)
+                    span_e = max(int(p.end) for p in parts)
+                    if len(strands) == 1 and (span_e - span_s) <= args.max_intron_gap:
+                        raw_bed_rows.append((chrom, span_s, span_e, safe_name, "gene", next(iter(strands))))
+                    else:
+                        for part in parts:
+                            p_strand = "+" if (part.strand is None or part.strand >= 0) else "-"
+                            raw_bed_rows.append((chrom, int(part.start), int(part.end), safe_name, "gene", p_strand))
+                else:
+                    for part in parts:
+                        p_strand = "+" if (part.strand is None or part.strand >= 0) else "-"
+                        raw_bed_rows.append((chrom, int(part.start), int(part.end), safe_name, feat.type, p_strand))
 
                 if feat.type == "CDS":
-                    gkey = clean_gene_name(safe_name)
+                    gkey = clean_gene_key(safe_name)
                     if gkey == "unnamed":
                         continue
                     try:
@@ -184,33 +379,53 @@ def main():
                     desc = f"gene={safe_name} type=CDS copy={copy_idx} exons={len(parts)} location=[{min_start}:{max_end}]"
                     cds_records.append(SeqRecord(full_cds_seq, id=fid, description=desc))
 
+        bed_rows = standardize_bed_rows(raw_bed_rows)
+
     elif has_fasta and has_bed:
-        shutil.copy(args.fasta, "genome.fasta")
+        records = list(SeqIO.parse(args.fasta, "fasta"))
+        if not records:
+            print(f"Error for sample {sample_id}: FASTA file contains no records.", file=sys.stderr)
+            sys.exit(1)
+
+        clean_records, id_map = standardize_contig_ids(records, sample_id, organelle)
+        SeqIO.write(clean_records, "genome.fasta", "fasta")
+
+        single_contig_target = clean_records[0].id if len(clean_records) == 1 else None
+
         with open(args.bed, "r") as f:
             for line in f:
                 if line.startswith("#") or not line.strip():
                     continue
-                parts = line.strip().split("\t")
-                if len(parts) < 6:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) < 4:
                     continue
-                chrom, s_str, e_str, name, ftype, strand = parts[:6]
+                raw_chrom = parts[0].strip()
+                mapped_chrom = id_map.get(raw_chrom, single_contig_target)
+                if mapped_chrom is None:
+                    continue
                 try:
-                    bed_rows.append((chrom, int(s_str), int(e_str), sanitize_name(name), ftype, strand))
+                    s_int = int(parts[1])
+                    e_int = int(parts[2])
                 except ValueError:
                     continue
+                raw_name = parts[3].strip()
+                raw_ftype = parts[4].strip() if len(parts) >= 5 and parts[4].strip() else "gene"
+                strand = parts[5].strip() if len(parts) >= 6 and parts[5].strip() in ("+", "-") else "+"
+                raw_bed_rows.append((mapped_chrom, s_int, e_int, raw_name, raw_ftype, strand))
 
-        genome_dict = SeqIO.to_dict(SeqIO.parse("genome.fasta", "fasta"))
+        bed_rows = standardize_bed_rows(raw_bed_rows)
+
+        genome_dict = {r.id: r for r in clean_records}
         cds_groups = defaultdict(list)
         gene_spans = defaultdict(list)
 
         for chrom, start, end, name, ftype, strand in bed_rows:
             if chrom not in genome_dict:
                 continue
-            gkey = clean_gene_name(name)
+            gkey = clean_gene_key(name)
             if gkey == "unnamed":
                 continue
-            ft = ftype.upper()
-            if ft == "CDS":
+            if ftype == "CDS":
                 cds_groups[(chrom, gkey, strand)].append({
                     "chrom": chrom,
                     "start": start,
@@ -219,7 +434,7 @@ def main():
                     "gkey": gkey,
                     "strand": strand,
                 })
-            elif ft == "GENE":
+            elif ftype == "gene":
                 span = (start, end)
                 if span not in gene_spans[(chrom, gkey, strand)]:
                     gene_spans[(chrom, gkey, strand)].append(span)
@@ -282,13 +497,15 @@ def main():
         )
         sys.exit(1)
 
-    bed_rows.sort(key=lambda x: (x[0], x[1], -x[2]))
     with open("annotations.bed", "w") as bed_file:
         for chrom, start, end, name, ftype, strand in bed_rows:
             bed_file.write(f"{chrom}\t{start}\t{end}\t{name}\t{ftype}\t{strand}\n")
 
     SeqIO.write(cds_records, "CDS.fasta", "fasta")
-    print(f"[PREPARE_GENOME] {sample_id}: extracted {len(cds_records)} CDS records ({len(copy_counts)} unique genes).")
+    print(
+        f"[PREPARE_GENOME] {sample_id} ({organelle}): {len(bed_rows)} standardized BED features, "
+        f"{len(cds_records)} CDS records ({len(copy_counts)} unique genes)."
+    )
 
 
 if __name__ == "__main__":

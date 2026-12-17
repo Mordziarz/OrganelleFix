@@ -76,9 +76,7 @@ def clean_gene_name(raw_name):
     if not name:
         return None, None
 
-    # Strip gene= prefix if present
     name = re.sub(r"^gene=", "", name, flags=re.IGNORECASE).strip()
-    # Remove trailing copy / exon / fragment suffixes while preserving tRNA anticodons (trnA-UGC)
     name = re.sub(r"([_-](copy|exon|part|frag)\d*)$", "", name, flags=re.IGNORECASE)
     name = re.sub(r"(_\d+)$", "", name).strip()
 
@@ -86,7 +84,6 @@ def clean_gene_name(raw_name):
     if not low or low in GENERIC_PLACEHOLDERS:
         return None, None
 
-    # Canonicalize rRNA synonyms (16S -> rrn16, 4.5S -> rrn4.5, etc.)
     compact = re.sub(r"[^a-z0-9.]", "", low)
     if compact in RRNA_ALIASES:
         return RRNA_ALIASES[compact]
@@ -105,7 +102,7 @@ def clean_gene_name(raw_name):
                 disp = f"trn{aa1}"
             return disp.lower(), disp
 
-    # Standardize DNA anticodon T -> U in trnX-ACG style names
+    # Standardize trnX-ACG / trnX(ACG) -> trnX-ACG (with U instead of T)
     m_trn = re.match(r"^(trn[a-z]{1,2})[-_\s(]+([acgut]{3})\)?$", low)
     if m_trn:
         prefix = m_trn.group(1)
@@ -163,70 +160,135 @@ def functional_group(gene_key, feat_class, organelle):
     return "Other mito CDS"
 
 
-def merge_overlapping_spans(spans):
-    """Merge overlapping or identical (chrom, start, end, strand) intervals for the same gene."""
-    if not spans:
-        return []
+def analyze_gene_intervals(intervals, fclass, has_gene_spans, max_intron_gap):
+    """
+    Infer (copy_count, max_exons, max_introns) from all BED intervals of a gene.
+    Correctly detects parent-span + nested disjoint exons regardless of whether
+    the BED labeled exons as 'gene', 'tRNA', 'CDS', or 'exon'.
+    """
+    if not intervals:
+        return 0, 0, 0
+
     by_cs = defaultdict(list)
-    for ch, s, e, st in spans:
+    for ch, s, e, st in intervals:
         by_cs[(ch, st)].append((s, e))
 
-    merged = []
-    for (ch, st), ivs in by_cs.items():
-        ivs.sort()
-        cur_s, cur_e = ivs[0]
-        for s, e in ivs[1:]:
-            if s <= cur_e:
-                cur_e = max(cur_e, e)
-            else:
-                merged.append((ch, cur_s, cur_e, st))
-                cur_s, cur_e = s, e
-        merged.append((ch, cur_s, cur_e, st))
-
-    merged.sort()
-    return merged
-
-
-def cluster_exons(exons, max_intron_gap):
-    """Cluster nearby exon fragments on the same (chrom, strand) into loci."""
-    by_cs = defaultdict(list)
-    for ch, es, ee, est, _ in exons:
-        by_cs[(ch, est)].append((es, ee))
-
     copy_exon_counts = []
-    for _, ivs in by_cs.items():
-        ivs.sort()
-        # First deduplicate overlapping exon rows
-        dedup_ivs = []
-        cur_s, cur_e = ivs[0]
-        for s, e in ivs[1:]:
-            if s <= cur_e:
-                cur_e = max(cur_e, e)
-            else:
-                dedup_ivs.append((cur_s, cur_e))
-                cur_s, cur_e = s, e
-        dedup_ivs.append((cur_s, cur_e))
+    for (_, _), raw_ivs in by_cs.items():
+        uniq = sorted(set(raw_ivs))
 
-        cur_end = dedup_ivs[0][1]
-        cur_cnt = 1
-        for es, ee in dedup_ivs[1:]:
-            if es - cur_end <= max_intron_gap:
-                cur_end = max(cur_end, ee)
-                cur_cnt += 1
+        # Group into overlapping connected components
+        comps = []
+        cur_comp = [uniq[0]]
+        cur_end = uniq[0][1]
+        for s, e in uniq[1:]:
+            if s <= cur_end:
+                cur_comp.append((s, e))
+                cur_end = max(cur_end, e)
             else:
-                copy_exon_counts.append(cur_cnt)
-                cur_end = ee
-                cur_cnt = 1
-        copy_exon_counts.append(cur_cnt)
+                comps.append((cur_comp[0][0], cur_end, cur_comp))
+                cur_comp = [(s, e)]
+                cur_end = e
+        comps.append((cur_comp[0][0], cur_end, cur_comp))
 
-    return copy_exon_counts
+        # Decompose each component into disjoint child exons if a parent span encloses >=2 disjoint sub-intervals
+        atomic_blocks = []
+        for c_start, c_end, ivs in comps:
+            leaves = []
+            for s, e in sorted(ivs, key=lambda x: (x[1] - x[0], x[0])):
+                contained = [lv for lv in leaves if s <= lv[0] and lv[1] <= e and (s, e) != lv]
+                if not contained:
+                    ov_idx = [i for i, lv in enumerate(leaves) if not (e <= lv[0] or s >= lv[1])]
+                    if not ov_idx:
+                        leaves.append((s, e))
+                    else:
+                        ns = min([s] + [leaves[i][0] for i in ov_idx])
+                        ne = max([e] + [leaves[i][1] for i in ov_idx])
+                        leaves = [lv for i, lv in enumerate(leaves) if i not in ov_idx]
+                        leaves.append((ns, ne))
+            leaves.sort()
+            if len(leaves) >= 2:
+                atomic_blocks.append((c_start, c_end, len(leaves), True))
+            else:
+                atomic_blocks.append((c_start, c_end, 1, False))
+
+        # Cluster nearby non-overlapping split exons when BED lacked a parent span
+        idx = 0
+        while idx < len(atomic_blocks):
+            bs, be, nex, is_complete = atomic_blocks[idx]
+            if is_complete:
+                copy_exon_counts.append(nex)
+                idx += 1
+                continue
+
+            cur_end = be
+            cur_ex = nex
+            j = idx + 1
+            while j < len(atomic_blocks):
+                ns, ne, nnex, ncomp = atomic_blocks[j]
+                if ncomp:
+                    break
+                gap = ns - cur_end
+                if fclass == "tRNA":
+                    # Only cluster split tRNA half-exons (<65 bp each); never merge two full-length tRNAs
+                    can_cluster = (be - bs < 65) and (ne - ns < 65) and (gap <= min(3000, max_intron_gap))
+                else:
+                    can_cluster = (not has_gene_spans) and (gap <= max_intron_gap)
+
+                if can_cluster:
+                    cur_end = max(cur_end, ne)
+                    cur_ex += nnex
+                    j += 1
+                else:
+                    break
+
+            copy_exon_counts.append(cur_ex)
+            idx = j
+
+    max_ex = max(copy_exon_counts) if copy_exon_counts else 0
+    return len(copy_exon_counts), max_ex, max(0, max_ex - 1)
+
+
+def merge_bare_trna_overlaps(all_intervals, ftype_votes):
+    """
+    If a BED contains a bare tRNA name without anticodon (e.g. trnP from 'tRNA-Pro')
+    whose coordinates overlap a specific trnP-UGG locus on the same chromosome,
+    merge that interval into trnP-UGG so it is not double-counted as a separate gene.
+    """
+    bare_keys = [k for k in list(all_intervals.keys()) if re.match(r"^trn[a-z]{1,2}$", k)]
+    for bk in bare_keys:
+        matching_ac = [k for k in all_intervals.keys() if k.startswith(bk + "-")]
+        if not matching_ac:
+            continue
+
+        remaining = []
+        for ch, s, e, st in all_intervals[bk]:
+            merged_target = None
+            for ak in matching_ac:
+                for ach, as_, ae, _ in all_intervals[ak]:
+                    if ach == ch and not (e + 50 < as_ or s - 50 > ae):
+                        merged_target = ak
+                        break
+                if merged_target is not None:
+                    break
+
+            if merged_target is not None:
+                all_intervals[merged_target].append((ch, s, e, st))
+                ftype_votes[merged_target].update(ftype_votes[bk])
+            else:
+                remaining.append((ch, s, e, st))
+
+        if remaining:
+            all_intervals[bk] = remaining
+        else:
+            del all_intervals[bk]
 
 
 def load_bed_gene_stats(bed_path, organelle):
-    """Extract per-gene copy number, max exons, and max introns from 6-col BED."""
-    gene_spans = defaultdict(list)
-    exon_feats = defaultdict(list)
+    all_intervals = defaultdict(list)
+    ftype_votes = defaultdict(Counter)
     display_votes = defaultdict(Counter)
+    has_gene_spans = defaultdict(bool)
 
     if os.path.exists(bed_path) and os.path.getsize(bed_path) > 0:
         with open(bed_path, "r") as fh:
@@ -257,63 +319,29 @@ def load_bed_gene_stats(bed_path, organelle):
 
                 strand = parts[5].strip() if len(parts) >= 6 and parts[5].strip() in ("+", "-") else "+"
                 display_votes[key][disp] += 1
-
+                ftype_votes[key][ftype] += 1
                 if ftype == "gene":
-                    gene_spans[key].append((chrom, start, end, strand))
-                elif ftype in ("cds", "trna", "rrna", "exon"):
-                    exon_feats[key].append((chrom, start, end, strand, ftype))
-                else:
-                    gene_spans[key].append((chrom, start, end, strand))
+                    has_gene_spans[key] = True
+
+                all_intervals[key].append((chrom, start, end, strand))
+
+    # Merge overlapping bare tRNA annotations (e.g. trnP overlapping trnP-UGG)
+    merge_bare_trna_overlaps(all_intervals, ftype_votes)
 
     max_intron_gap = 5000 if organelle.lower() == "plastome" else 15000
-    all_keys = set(gene_spans.keys()) | set(exon_feats.keys())
     results = {}
 
-    for key in all_keys:
-        spans = merge_overlapping_spans(gene_spans.get(key, []))
-        exons_raw = exon_feats.get(key, [])
-
-        exon_dedup = {}
-        for ch, s, e, st, ft in exons_raw:
-            ek = (ch, s, e, st)
-            if ek not in exon_dedup or exon_dedup[ek] == "exon":
-                exon_dedup[ek] = ft
-        exons = [(ch, s, e, st, ft) for (ch, s, e, st), ft in sorted(exon_dedup.items())]
-
-        ft_votes = [ft for _, _, _, _, ft in exons if ft in ("cds", "trna", "rrna")]
-        primary_ft = Counter(ft_votes).most_common(1)[0][0] if ft_votes else "gene"
+    for key, ivs in all_intervals.items():
+        specific_fts = {ft: cnt for ft, cnt in ftype_votes[key].items() if ft in ("cds", "trna", "rrna")}
+        primary_ft = max(specific_fts.items(), key=lambda x: x[1])[0] if specific_fts else "gene"
         fclass = classify_feature(key, primary_ft)
 
-        # If a BED labeled split tRNA exons as 'gene' (no outer span), cluster tiny (<65 bp) same-strand pieces
-        if fclass == "tRNA" and spans and not exons and all((e - s) < 65 for _, s, e, _ in spans):
-            pseudo_exons = [(ch, s, e, st, "trna") for ch, s, e, st in spans]
-            copy_exon_counts = cluster_exons(pseudo_exons, min(3000, max_intron_gap))
-        elif spans:
-            copy_exon_counts = []
-            matched_exon_idx = set()
-            for ch, gs, ge, gst in spans:
-                ex_in = []
-                for idx, (ech, es, ee, est, _) in enumerate(exons):
-                    if ech != ch:
-                        continue
-                    ov = min(ge, ee) - max(gs, es)
-                    elen = max(1, ee - es)
-                    if ov > 0 and (ov / elen) >= 0.5:
-                        ex_in.append(idx)
-                        matched_exon_idx.add(idx)
-                copy_exon_counts.append(max(1, len(ex_in)))
-
-            orphans = [exons[i] for i in range(len(exons)) if i not in matched_exon_idx]
-            if orphans:
-                copy_exon_counts.extend(cluster_exons(orphans, max_intron_gap))
-        elif exons:
-            copy_exon_counts = cluster_exons(exons, max_intron_gap)
-        else:
-            copy_exon_counts = []
-
-        copy_count = len(copy_exon_counts)
-        max_exons = max(copy_exon_counts) if copy_exon_counts else 0
-        max_introns = max(0, max_exons - 1)
+        copy_count, max_exons, max_introns = analyze_gene_intervals(
+            ivs,
+            fclass=fclass,
+            has_gene_spans=has_gene_spans[key],
+            max_intron_gap=max_intron_gap,
+        )
 
         if copy_count > 0:
             results[key] = {
@@ -349,6 +377,32 @@ def supplement_from_cds(cds_path, results, display_votes):
             }
 
 
+def reconcile_pangenome_bare_trnas(sample_stats, global_votes, global_class):
+    """
+    If a sample still has a bare tRNA key (e.g. trnP) and lacks the unique anticodon
+    partner present across the dataset (e.g. trnP-UGG), map it to that canonical key.
+    """
+    all_keys = set(global_class.keys())
+    bare_keys = [k for k in all_keys if re.match(r"^trn[a-z]{1,2}$", k)]
+
+    for bk in bare_keys:
+        ac_matches = sorted(k for k in all_keys if k.startswith(bk + "-"))
+        if len(ac_matches) != 1:
+            continue
+        target = ac_matches[0]
+        all_mapped = True
+        for sid, smap in sample_stats.items():
+            if bk in smap:
+                if target not in smap:
+                    smap[target] = smap.pop(bk)
+                else:
+                    # Sample already has target at a separate locus; keep as distinct if non-overlapping
+                    all_mapped = False
+        if all_mapped:
+            global_class.pop(bk, None)
+            global_votes.pop(bk, None)
+
+
 def main():
     args = parse_arguments()
     if not (len(args.samples) == len(args.beds) == len(args.cds_files)):
@@ -367,6 +421,8 @@ def main():
             global_votes[k].update(vc)
         for k, info in res.items():
             global_class[k][info["feature_class"]] += 1
+
+    reconcile_pangenome_bare_trnas(sample_stats, global_votes, global_class)
 
     all_keys = sorted(global_class.keys())
     canon_name = {
