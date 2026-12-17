@@ -199,7 +199,7 @@ nextflow run mordziarz/OrganelleFix \
 
 ## Quality Control Notice
 
-Although **OrganelleFix** includes automated genome and CDS quality checks (`results/qc/`), unified BED/GBK name standardization (`results/prepared_genomes/`), and sequence-based gene/intron reconciliation (`*_gene_reconciliation.tsv`), it is still recommended to inspect the QC summary tables and extracted CDS files before publication—especially when combining annotations from different tools (e.g., GeSeq, CPGAVAS2, PGA, Geneious) or analyzing plant mitogenomes with extensive trans-splicing and RNA editing.
+Although **OrganelleFix** includes automated genome and CDS quality checks (`results/qc/`), unified BED/GBK name standardization (`results/prepared_genomes/`), and sequence-based gene/intron reconciliation (`*_gene_reconciliation.tsv`), it is still recommended to inspect the QC summary tables and extracted CDS files before publication, especially when combining annotations from different tools (e.g., GeSeq, CPGAVAS2, PGA, Geneious) or analyzing plant mitogenomes with extensive trans-splicing and RNA editing.
 
 ---
 
