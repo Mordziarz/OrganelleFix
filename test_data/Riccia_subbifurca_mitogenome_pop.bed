@@ -1,0 +1,253 @@
+Riccia_subbifurca_mitochondrium	1471	1551	trnL(UAA)	tRNA	-
+Riccia_subbifurca_mitochondrium	1471	1551	trnL(UAA)	gene	-
+Riccia_subbifurca_mitochondrium	2463	3216	nad5	CDS	+
+Riccia_subbifurca_mitochondrium	3909	5166	nad5	CDS	+
+Riccia_subbifurca_mitochondrium	2463	3216	nad5	exon 1	+
+Riccia_subbifurca_mitochondrium	2463	5166	nad5	gene	+
+Riccia_subbifurca_mitochondrium	3216	3909	nad5	intron 1	+
+Riccia_subbifurca_mitochondrium	3909	5166	nad5	exon 2	+
+Riccia_subbifurca_mitochondrium	6509	7057	nad4	CDS	+
+Riccia_subbifurca_mitochondrium	7956	8896	nad4	CDS	+
+Riccia_subbifurca_mitochondrium	6509	7057	nad4	exon 1	+
+Riccia_subbifurca_mitochondrium	6509	8896	nad4	gene	+
+Riccia_subbifurca_mitochondrium	7057	7956	nad4	intron 1	+
+Riccia_subbifurca_mitochondrium	7956	8896	nad4	exon 2	+
+Riccia_subbifurca_mitochondrium	8922	9631	nad2	CDS	+
+Riccia_subbifurca_mitochondrium	11053	11814	nad2	CDS	+
+Riccia_subbifurca_mitochondrium	8922	9631	nad2	exon 1	+
+Riccia_subbifurca_mitochondrium	8922	11814	nad2	gene	+
+Riccia_subbifurca_mitochondrium	9631	11053	nad2	intron	+
+Riccia_subbifurca_mitochondrium	11053	11814	nad2	exon 2	+
+Riccia_subbifurca_mitochondrium	15226	15300	trnR(UCU)	tRNA	+
+Riccia_subbifurca_mitochondrium	15226	15300	trnR(UCU)	gene	+
+Riccia_subbifurca_mitochondrium	15442	15525	trnY(GUA)	tRNA	+
+Riccia_subbifurca_mitochondrium	15442	15525	trnY(GUA)	gene	+
+Riccia_subbifurca_mitochondrium	17490	17564	trnR(ACG)	tRNA	+
+Riccia_subbifurca_mitochondrium	17490	17564	trnR(ACG)	gene	+
+Riccia_subbifurca_mitochondrium	18573	18645	trnG(GCC)	tRNA	+
+Riccia_subbifurca_mitochondrium	18573	18645	trnG(GCC)	gene	+
+Riccia_subbifurca_mitochondrium	20551	20624	trnE(UUC)	tRNA	+
+Riccia_subbifurca_mitochondrium	20551	20624	trnE(UUC)	gene	+
+Riccia_subbifurca_mitochondrium	22685	23066	rps12	CDS	+
+Riccia_subbifurca_mitochondrium	22685	23066	rps12	gene	+
+Riccia_subbifurca_mitochondrium	23062	23758	rps7	CDS	+
+Riccia_subbifurca_mitochondrium	23062	23758	rps7	gene	+
+Riccia_subbifurca_mitochondrium	24893	25652	atp6	CDS	+
+Riccia_subbifurca_mitochondrium	24893	25652	atp6	gene	+
+Riccia_subbifurca_mitochondrium	29872	30580	nad6	CDS	+
+Riccia_subbifurca_mitochondrium	29872	30580	nad6	gene	+
+Riccia_subbifurca_mitochondrium	32959	33032	trnN(GUU)	tRNA	+
+Riccia_subbifurca_mitochondrium	32959	33032	trnN(GUU)	gene	+
+Riccia_subbifurca_mitochondrium	37495	37569	trnP(UGG)	tRNA	+
+Riccia_subbifurca_mitochondrium	37495	37569	trnP(UGG)	gene	+
+Riccia_subbifurca_mitochondrium	37594	38008	sdh3	CDS	+
+Riccia_subbifurca_mitochondrium	37594	38008	sdh3	gene	+
+Riccia_subbifurca_mitochondrium	39841	39914	trnW(CCA)	tRNA	-
+Riccia_subbifurca_mitochondrium	39841	39914	trnW(CCA)	gene	-
+Riccia_subbifurca_mitochondrium	39937	40077	nad3	CDS	+
+Riccia_subbifurca_mitochondrium	41559	41776	nad3	CDS	+
+Riccia_subbifurca_mitochondrium	39937	40077	nad3	exon 1	+
+Riccia_subbifurca_mitochondrium	39937	41776	nad3	gene	+
+Riccia_subbifurca_mitochondrium	40077	41559	nad3	intron	+
+Riccia_subbifurca_mitochondrium	41559	41776	nad3	exon 2	+
+Riccia_subbifurca_mitochondrium	42377	42450	trnV(UAC)	tRNA	+
+Riccia_subbifurca_mitochondrium	42377	42450	trnV(UAC)	gene	+
+Riccia_subbifurca_mitochondrium	49175	49249	trnD(GUC)	tRNA	+
+Riccia_subbifurca_mitochondrium	49175	49249	trnD(GUC)	gene	+
+Riccia_subbifurca_mitochondrium	49430	49473	trnS(GCU)	tRNA	+
+Riccia_subbifurca_mitochondrium	50453	50498	trnS(GCU)	tRNA	+
+Riccia_subbifurca_mitochondrium	49430	49473	trnS(GCU)	exon 1	+
+Riccia_subbifurca_mitochondrium	49430	50498	trnS(GCU)	gene	+
+Riccia_subbifurca_mitochondrium	49473	50453	trnS(GCU)	intron 1	+
+Riccia_subbifurca_mitochondrium	50453	50498	trnS(GCU)	exon 2	+
+Riccia_subbifurca_mitochondrium	50500	50573	trnA(UGC)	NA	+
+Riccia_subbifurca_mitochondrium	50500	50573	trnA(UGC)	gene	+
+Riccia_subbifurca_mitochondrium	51231	55960	nad7	gene	+
+Riccia_subbifurca_mitochondrium	58610	58919	rps10	CDS	+
+Riccia_subbifurca_mitochondrium	58610	58919	rps10	gene	+
+Riccia_subbifurca_mitochondrium	59742	59770	rpl2	CDS	+
+Riccia_subbifurca_mitochondrium	60544	62022	rpl2	CDS	+
+Riccia_subbifurca_mitochondrium	59742	59770	rpl2	exon 1	+
+Riccia_subbifurca_mitochondrium	59742	62022	rpl2	gene	+
+Riccia_subbifurca_mitochondrium	59770	60544	rpl2	intron 1	+
+Riccia_subbifurca_mitochondrium	60544	62022	rpl2	exon 2	+
+Riccia_subbifurca_mitochondrium	62025	62307	rps19	CDS	+
+Riccia_subbifurca_mitochondrium	62025	62307	rps19	gene	+
+Riccia_subbifurca_mitochondrium	62313	63606	rps3	CDS	+
+Riccia_subbifurca_mitochondrium	62313	63606	rps3	gene	+
+Riccia_subbifurca_mitochondrium	63574	63982	rpl16	CDS	+
+Riccia_subbifurca_mitochondrium	63574	63982	rpl16	gene	+
+Riccia_subbifurca_mitochondrium	66135	66702	rpl5	CDS	+
+Riccia_subbifurca_mitochondrium	66135	66702	rpl5	gene	+
+Riccia_subbifurca_mitochondrium	66706	66820	rps14	CDS	+
+Riccia_subbifurca_mitochondrium	67721	67907	rps14	CDS	+
+Riccia_subbifurca_mitochondrium	66706	66820	rps14	exon 1	+
+Riccia_subbifurca_mitochondrium	66706	67907	rps14	gene	+
+Riccia_subbifurca_mitochondrium	66820	67721	rps14	intron 1	+
+Riccia_subbifurca_mitochondrium	67721	67907	rps14	exon 2	+
+Riccia_subbifurca_mitochondrium	68613	69072	rps8	CDS	+
+Riccia_subbifurca_mitochondrium	68613	69072	rps8	gene	+
+Riccia_subbifurca_mitochondrium	69090	69396	rpl6	CDS	+
+Riccia_subbifurca_mitochondrium	69090	69396	rpl6	gene	+
+Riccia_subbifurca_mitochondrium	69399	69762	rps13	CDS	+
+Riccia_subbifurca_mitochondrium	69399	69762	rps13	gene	+
+Riccia_subbifurca_mitochondrium	69888	70266	rps11	CDS	+
+Riccia_subbifurca_mitochondrium	69888	70266	rps11	gene	+
+Riccia_subbifurca_mitochondrium	70907	71684	rps1	CDS	+
+Riccia_subbifurca_mitochondrium	70907	71684	rps1	gene	+
+Riccia_subbifurca_mitochondrium	72195	72714	atp8	CDS	+
+Riccia_subbifurca_mitochondrium	72195	72714	atp8	gene	+
+Riccia_subbifurca_mitochondrium	75152	75413	sdh4	CDS	+
+Riccia_subbifurca_mitochondrium	75152	75413	sdh4	gene	+
+Riccia_subbifurca_mitochondrium	75843	75943	nad4L	CDS	+
+Riccia_subbifurca_mitochondrium	77648	77831	nad4L	CDS	+
+Riccia_subbifurca_mitochondrium	78990	79010	nad4L	CDS	+
+Riccia_subbifurca_mitochondrium	75843	75943	nad4L	exon 1	+
+Riccia_subbifurca_mitochondrium	75843	79010	nad4L	gene	+
+Riccia_subbifurca_mitochondrium	75943	77648	nad4L	intron	+
+Riccia_subbifurca_mitochondrium	77648	77831	nad4L	exon 2	+
+Riccia_subbifurca_mitochondrium	77831	78990	nad4L	intron 2	+
+Riccia_subbifurca_mitochondrium	78990	79010	nad4L	exon 3	+
+Riccia_subbifurca_mitochondrium	79058	79141	trnY(GUA)	tRNA	-
+Riccia_subbifurca_mitochondrium	79058	79141	trnY(GUA)	gene	-
+Riccia_subbifurca_mitochondrium	79283	79357	trnR(UCG)	tRNA	-
+Riccia_subbifurca_mitochondrium	79283	79357	trnR(UCG)	gene	-
+Riccia_subbifurca_mitochondrium	79566	80301	tatC	CDS	+
+Riccia_subbifurca_mitochondrium	79566	80301	tatC	gene	+
+Riccia_subbifurca_mitochondrium	80839	80936	cox2	CDS	+
+Riccia_subbifurca_mitochondrium	82028	82181	cox2	CDS	+
+Riccia_subbifurca_mitochondrium	84949	85455	cox2	CDS	+
+Riccia_subbifurca_mitochondrium	80839	80936	cox2	exon 1	+
+Riccia_subbifurca_mitochondrium	80839	85455	cox2	gene	+
+Riccia_subbifurca_mitochondrium	80936	82028	cox2	intron 1	+
+Riccia_subbifurca_mitochondrium	82028	82181	cox2	exon 2	+
+Riccia_subbifurca_mitochondrium	82181	84949	cox2	intron 2	+
+Riccia_subbifurca_mitochondrium	84949	85455	cox2	exon 3	+
+Riccia_subbifurca_mitochondrium	86287	86458	cox3	CDS	+
+Riccia_subbifurca_mitochondrium	87360	87814	cox3	CDS	+
+Riccia_subbifurca_mitochondrium	88765	88938	cox3	CDS	+
+Riccia_subbifurca_mitochondrium	86287	86458	cox3	exon 1	+
+Riccia_subbifurca_mitochondrium	86287	88938	cox3	gene	+
+Riccia_subbifurca_mitochondrium	86458	87360	cox3	intron 1	+
+Riccia_subbifurca_mitochondrium	87360	87814	cox3	exon 2	+
+Riccia_subbifurca_mitochondrium	87814	88765	cox3	intron 2	+
+Riccia_subbifurca_mitochondrium	88765	88938	cox3	exon 3	+
+Riccia_subbifurca_mitochondrium	94596	95583	nad1	CDS	+
+Riccia_subbifurca_mitochondrium	94596	95583	nad1	gene	+
+Riccia_subbifurca_mitochondrium	101990	102362	cob	CDS	+
+Riccia_subbifurca_mitochondrium	103796	104207	cob	CDS	+
+Riccia_subbifurca_mitochondrium	105085	105126	cob	CDS	+
+Riccia_subbifurca_mitochondrium	108095	108486	cob	CDS	+
+Riccia_subbifurca_mitochondrium	101990	102362	cob	exon 1	+
+Riccia_subbifurca_mitochondrium	101990	108486	cob	gene	+
+Riccia_subbifurca_mitochondrium	102362	103796	cob	intron 1	+
+Riccia_subbifurca_mitochondrium	103796	104207	cob	exon 2	+
+Riccia_subbifurca_mitochondrium	104207	105085	cob	intron 2	+
+Riccia_subbifurca_mitochondrium	105085	105126	cob	exon 3	+
+Riccia_subbifurca_mitochondrium	105126	108095	cob	intron 3	+
+Riccia_subbifurca_mitochondrium	108095	108486	cob	exon 4	+
+Riccia_subbifurca_mitochondrium	109860	112056	rtl	CDS	+
+Riccia_subbifurca_mitochondrium	109860	112056	rtl	gene	+
+Riccia_subbifurca_mitochondrium	112708	113347	nad9	CDS	+
+Riccia_subbifurca_mitochondrium	112708	113347	nad9	gene	+
+Riccia_subbifurca_mitochondrium	113764	114753	atp1	CDS	+
+Riccia_subbifurca_mitochondrium	118096	118157	atp1	CDS	+
+Riccia_subbifurca_mitochondrium	121052	121544	atp1	CDS	+
+Riccia_subbifurca_mitochondrium	113764	114753	atp1	exon 1	+
+Riccia_subbifurca_mitochondrium	113764	121544	atp1	gene	+
+Riccia_subbifurca_mitochondrium	114753	118096	atp1	intron 1	+
+Riccia_subbifurca_mitochondrium	118096	118157	atp1	exon 2	+
+Riccia_subbifurca_mitochondrium	118157	121052	atp1	intron 2	+
+Riccia_subbifurca_mitochondrium	121052	121544	atp1	exon 3	+
+Riccia_subbifurca_mitochondrium	144799	144843	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	141807	141941	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	139005	139202	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	137928	137948	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	136755	136871	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	133836	133949	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	132590	132695	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	131150	131537	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	129277	129466	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	127975	128239	cox1	CDS	-
+Riccia_subbifurca_mitochondrium	127975	128239	cox1	exon 10	-
+Riccia_subbifurca_mitochondrium	127975	144843	cox1	gene	-
+Riccia_subbifurca_mitochondrium	128239	129277	cox1	intron 9	-
+Riccia_subbifurca_mitochondrium	129277	129466	cox1	exon 9	-
+Riccia_subbifurca_mitochondrium	129466	131150	cox1	intron 8	-
+Riccia_subbifurca_mitochondrium	131150	131537	cox1	exon 8	-
+Riccia_subbifurca_mitochondrium	131537	132590	cox1	intron 7	-
+Riccia_subbifurca_mitochondrium	132590	132695	cox1	exon 7	-
+Riccia_subbifurca_mitochondrium	132695	133836	cox1	intron 6	-
+Riccia_subbifurca_mitochondrium	133836	133949	cox1	exon 6	-
+Riccia_subbifurca_mitochondrium	133949	136755	cox1	intron 5	-
+Riccia_subbifurca_mitochondrium	136755	136871	cox1	exon 5	-
+Riccia_subbifurca_mitochondrium	136871	137928	cox1	intron 4	-
+Riccia_subbifurca_mitochondrium	137928	137948	cox1	exon 4	-
+Riccia_subbifurca_mitochondrium	137948	139005	cox1	intron 3	-
+Riccia_subbifurca_mitochondrium	139005	139202	cox1	exon 3	-
+Riccia_subbifurca_mitochondrium	139202	141807	cox1	intron 2	-
+Riccia_subbifurca_mitochondrium	141807	141941	cox1	exon 2	-
+Riccia_subbifurca_mitochondrium	141941	144799	cox1	intron 1	-
+Riccia_subbifurca_mitochondrium	144799	144843	cox1	exon 1	-
+Riccia_subbifurca_mitochondrium	144839	145391	atp4	CDS	-
+Riccia_subbifurca_mitochondrium	144839	145391	atp4	gene	-
+Riccia_subbifurca_mitochondrium	145673	145746	trnMf(CAU)	tRNA	-
+Riccia_subbifurca_mitochondrium	145673	145746	trnMf(CAU)	gene	-
+Riccia_subbifurca_mitochondrium	149824	150657	rrn26	rRNA	-
+Riccia_subbifurca_mitochondrium	147132	149103	rrn26	rRNA	-
+Riccia_subbifurca_mitochondrium	147132	149103	rrn26	exon 2	-
+Riccia_subbifurca_mitochondrium	147132	150657	rrn26	gene	-
+Riccia_subbifurca_mitochondrium	149103	149824	rrn26	intron 1	-
+Riccia_subbifurca_mitochondrium	149824	150657	rrn26	exon 1	-
+Riccia_subbifurca_mitochondrium	151238	151311	trnMf(CAU)	tRNA	-
+Riccia_subbifurca_mitochondrium	151238	151311	trnMf(CAU)	gene	-
+Riccia_subbifurca_mitochondrium	151734	151856	rrn5	rRNA	-
+Riccia_subbifurca_mitochondrium	151734	151856	rrn5	gene	-
+Riccia_subbifurca_mitochondrium	152896	152969	trnM(CAU)	tRNA	-
+Riccia_subbifurca_mitochondrium	152896	152969	trnM(CAU)	gene	-
+Riccia_subbifurca_mitochondrium	157181	158246	rrn18	rRNA	-
+Riccia_subbifurca_mitochondrium	153859	154769	rrn18	rRNA	-
+Riccia_subbifurca_mitochondrium	153859	154769	rrn18	exon 2	-
+Riccia_subbifurca_mitochondrium	153859	158246	rrn18	gene	-
+Riccia_subbifurca_mitochondrium	154769	157181	rrn18	intron 1	-
+Riccia_subbifurca_mitochondrium	157181	158246	rrn18	exon 1	-
+Riccia_subbifurca_mitochondrium	163653	164244	rps4	CDS	-
+Riccia_subbifurca_mitochondrium	163653	164244	rps4	gene	-
+Riccia_subbifurca_mitochondrium	164273	164344	trnG(UCC)	tRNA	-
+Riccia_subbifurca_mitochondrium	164273	164344	trnG(UCC)	gene	-
+Riccia_subbifurca_mitochondrium	165206	165290	trnS(UGA)	tRNA	+
+Riccia_subbifurca_mitochondrium	165206	165290	trnS(UGA)	gene	+
+Riccia_subbifurca_mitochondrium	165794	165879	trnL(UAG)	tRNA	-
+Riccia_subbifurca_mitochondrium	165794	165879	trnL(UAG)	gene	-
+Riccia_subbifurca_mitochondrium	166615	166688	trnK(UUU)	tRNA	-
+Riccia_subbifurca_mitochondrium	166615	166688	trnK(UUU)	gene	-
+Riccia_subbifurca_mitochondrium	167446	167520	trnI(CAU)	tRNA	-
+Riccia_subbifurca_mitochondrium	167446	167520	trnI(CAU)	gene	-
+Riccia_subbifurca_mitochondrium	171147	171234	atp9	CDS	-
+Riccia_subbifurca_mitochondrium	168093	168231	atp9	CDS	-
+Riccia_subbifurca_mitochondrium	168093	168231	atp9	exon 2	-
+Riccia_subbifurca_mitochondrium	168093	171234	atp9	gene	-
+Riccia_subbifurca_mitochondrium	168231	171147	atp9	intron 1	-
+Riccia_subbifurca_mitochondrium	171147	171234	atp9	exon 1	-
+Riccia_subbifurca_mitochondrium	172682	172753	trnC(GCA)	tRNA	+
+Riccia_subbifurca_mitochondrium	172682	172753	trnC(GCA)	gene	+
+Riccia_subbifurca_mitochondrium	174994	175068	trnF(GAA)	tRNA	-
+Riccia_subbifurca_mitochondrium	174994	175068	trnF(GAA)	gene	-
+Riccia_subbifurca_mitochondrium	175086	175800	rps2	CDS	+
+Riccia_subbifurca_mitochondrium	175086	175800	rps2	gene	+
+Riccia_subbifurca_mitochondrium	176440	176968	ccmB	CDS	+
+Riccia_subbifurca_mitochondrium	176440	176968	ccmB	gene	+
+Riccia_subbifurca_mitochondrium	178283	178970	ccmC	CDS	+
+Riccia_subbifurca_mitochondrium	178283	178970	ccmC	gene	+
+Riccia_subbifurca_mitochondrium	179617	181141	ccmFN	CDS	+
+Riccia_subbifurca_mitochondrium	179617	181141	ccmFN	gene	+
+Riccia_subbifurca_mitochondrium	181373	182846	ccmFC	CDS	+
+Riccia_subbifurca_mitochondrium	181373	182846	ccmFC	gene	+
+Riccia_subbifurca_mitochondrium	183506	183578	trnQ(UUG)	tRNA	-
+Riccia_subbifurca_mitochondrium	183506	183578	trnQ(UUG)	gene	-
+Riccia_subbifurca_mitochondrium	185635	186142	rpl10	CDS	+
+Riccia_subbifurca_mitochondrium	185635	186142	rpl10	gene	+
+Riccia_subbifurca_mitochondrium	187180	187252	trnH(GUG)	tRNA	-
+Riccia_subbifurca_mitochondrium	187180	187252	trnH(GUG)	gene	-
+Riccia_subbifurca_mitochondrium	187270	187350	trnL(CAA)	tRNA	-
+Riccia_subbifurca_mitochondrium	187270	187350	trnL(CAA)	gene	-
