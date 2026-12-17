@@ -23,7 +23,6 @@ if (!file.exists(utils_path)) {
 source(utils_path)
 
 input_file       <- parse_arg("--input")
-window_file      <- parse_arg("--window-input", "")
 gene_window_file <- parse_arg("--gene-window-input", "")
 organelle        <- parse_arg("--organelle", "organelle")
 plot_colors      <- parse_arg("--plot-colors", "")
@@ -64,6 +63,7 @@ if (!("genomic_order" %in% names(dt))) dt[, genomic_order := seq_len(.N)]
 dt[, pi := as.numeric(pi)]
 dt[, pis_pct := as.numeric(pis_pct)]
 dt[, variable_pct := as.numeric(variable_pct)]
+dt[, aligned_length_bp := as.numeric(aligned_length_bp)]
 dt[, genomic_order := as.integer(genomic_order)]
 dt[, Hotspot_Status := ifelse(toupper(as.character(is_hotspot)) == "TRUE", "Hotspot (> Mean + 1 SD)", "Standard")]
 dt[, Hotspot_Status := factor(Hotspot_Status, levels = c("Standard", "Hotspot (> Mean + 1 SD)"))]
@@ -76,79 +76,7 @@ sd_pi   <- if (nrow(dt) >= 2L) sd(dt$pi, na.rm = TRUE) else 0
 thr_pi  <- mean_pi + sd_pi
 
 # ------------------------------------------------------------------
-# 1. Sliding-window Pi plot along concatenated CDS (genomic order)
-# ------------------------------------------------------------------
-if (nzchar(window_file) && file.exists(window_file) && file.info(window_file)$size > 0) {
-  win_dt <- fread(window_file, sep = "\t", data.table = TRUE)
-  if (nrow(win_dt) >= 2L) {
-    win_dt[, `:=`(
-      midpoint = as.numeric(midpoint),
-      pi       = as.numeric(pi),
-      is_hot   = toupper(as.character(is_hotspot)) == "TRUE"
-    )]
-
-    w_mean <- mean(win_dt$pi, na.rm = TRUE)
-    w_sd   <- sd(win_dt$pi, na.rm = TRUE)
-    w_thr  <- w_mean + w_sd
-    w_max  <- max(win_dt$pi, na.rm = TRUE)
-
-    peak_dt <- data.table()
-    if (any(win_dt$is_hot)) {
-      hot_idx <- which(win_dt$is_hot)
-      grp_id  <- cumsum(c(1L, diff(hot_idx) > 1L))
-      hot_sub <- win_dt[hot_idx]
-      hot_sub[, cluster := grp_id]
-      peak_dt <- hot_sub[, .SD[which.max(pi)], by = cluster]
-      peak_dt[, peak_label := vapply(strsplit(as.character(genes_covered), ",", fixed = TRUE), function(g) {
-        if (length(g) <= 2L) paste(g, collapse = "/") else paste0(g[1L], "/", g[2L], "+")
-      }, character(1L))]
-      setorder(peak_dt, -pi)
-      if (nrow(peak_dt) > 15L) peak_dt <- peak_dt[1:15]
-    }
-
-    sw_width <- max(plot_width, 12)
-    p_sw <- ggplot(win_dt, aes(x = midpoint / 1000, y = pi)) +
-      geom_area(fill = unname(pi_cols["normal"]), alpha = 0.20) +
-      geom_line(color = unname(pi_cols["normal"]), linewidth = 0.7) +
-      geom_hline(yintercept = w_mean, linetype = "dashed",
-                 color = unname(pi_cols["mean_line"]), linewidth = 0.55) +
-      labs(
-        title = "",
-        x     = "Concatenated CDS position (kb, genomic gene order)",
-        y     = expression("Nucleotide diversity (" * pi * ")")
-      ) +
-      theme_bw(base_size = 11)
-
-    if (is.finite(w_sd) && w_sd > 0) {
-      p_sw <- p_sw + geom_hline(
-        yintercept = w_thr,
-        linetype   = "dotted",
-        color      = unname(pi_cols["threshold_line"]),
-        linewidth  = 0.7
-      )
-    }
-
-    if (nrow(peak_dt) > 0L) {
-      p_sw <- p_sw +
-        geom_point(data = peak_dt, color = unname(pi_cols["hotspot"]), size = 2.3) +
-        geom_text(
-          data = peak_dt,
-          aes(label = peak_label),
-          color = unname(pi_cols["hotspot"]),
-          fontface = "italic",
-          size = 3.0,
-          vjust = -0.65,
-          check_overlap = TRUE
-        ) +
-        coord_cartesian(ylim = c(0, max(w_max * 1.18, 1e-4)))
-    }
-
-    save_custom_plot(p_sw, paste0(organelle, "_pi_sliding_window"), plot_format, sw_width, plot_height, plot_dpi)
-  }
-}
-
-# ------------------------------------------------------------------
-# 2. Per-gene sliding-window plots (faceted overview + individual files)
+# 1. Per-gene sliding-window plots (faceted overview + individual files)
 #    and per-gene ridgeline density plot
 # ------------------------------------------------------------------
 if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_window_file)$size > 0) {
@@ -162,14 +90,15 @@ if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_
     gene_meta <- dt[, .(
       gene           = as.character(gene),
       genomic_order  = genomic_order,
+      gene_len       = aligned_length_bp,
       gene_pi        = pi,
       Hotspot_Status = Hotspot_Status
     )]
     gw_dt <- merge(gw_dt, gene_meta, by = "gene", all.x = TRUE)
     gw_dt[, n_win := .N, by = gene]
 
-    # 2A. Faceted sliding-window plot split gene by gene (genomic order)
-    order_dt <- unique(gw_dt[, .(gene, genomic_order)])[order(genomic_order, gene)]
+    # 1A. Faceted sliding-window plot split gene by gene (genomic order)
+    order_dt <- unique(gw_dt[, .(gene, genomic_order, gene_len)])[order(genomic_order, gene)]
     gw_dt[, gene_ordered := factor(gene, levels = order_dt$gene)]
 
     gw_multi  <- gw_dt[n_win >= 2L][order(gene_ordered, midpoint)]
@@ -194,7 +123,7 @@ if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_
       coord_cartesian(ylim = c(0, gw_y_max * 1.08)) +
       labs(
         title = "",
-        x     = "Position within gene (bp)",
+        x     = "Window midpoint within gene (bp)",
         y     = expression("Sliding-window nucleotide diversity (" * pi * ")"),
         color = "Divergence Class",
         fill  = "Divergence Class"
@@ -213,8 +142,7 @@ if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_
         geom_line(data = gw_multi, aes(group = 1), linewidth = 0.55)
     }
     if (nrow(gw_single) > 0L) {
-      p_facet <- p_facet +
-        geom_point(data = gw_single, size = 1.6)
+      p_facet <- p_facet + geom_point(data = gw_single, size = 1.6)
     }
     if (is.finite(sd_pi) && sd_pi > 0) {
       p_facet <- p_facet + geom_hline(
@@ -234,7 +162,7 @@ if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_
       plot_dpi
     )
 
-    # 2B. Individual sliding-window file per gene
+    # 1B. Individual sliding-window file per gene (scaled to full gene length)
     per_gene_dir <- "per_gene_sliding_windows"
     dir.create(per_gene_dir, showWarnings = FALSE, recursive = TRUE)
 
@@ -247,16 +175,18 @@ if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_
         unname(pi_cols["normal"])
       }
       g_pi   <- sub_dt$gene_pi[1L]
+      g_len  <- sub_dt$gene_len[1L]
+      if (is.na(g_len) || g_len <= 0) g_len <- max(sub_dt$gene_end, sub_dt$midpoint, na.rm = TRUE)
       y_top  <- max(sub_dt$pi, thr_pi, 1e-4, na.rm = TRUE) * 1.15
 
       p_g <- ggplot(sub_dt, aes(x = midpoint, y = pi)) +
         geom_hline(yintercept = mean_pi, linetype = "dashed",
                    color = unname(pi_cols["mean_line"]), linewidth = 0.55) +
-        coord_cartesian(ylim = c(0, y_top)) +
+        coord_cartesian(xlim = c(0, g_len), ylim = c(0, y_top)) +
         labs(
           title    = g_name,
-          subtitle = sprintf("Gene Pi = %.5f | Windows = %d", g_pi, nrow(sub_dt)),
-          x        = "Position within gene (bp)",
+          subtitle = sprintf("Aligned CDS = %d bp | Gene Pi = %.5f | Windows = %d", round(g_len), g_pi, nrow(sub_dt)),
+          x        = "Window midpoint within gene (bp)",
           y        = expression("Nucleotide diversity (" * pi * ")")
         ) +
         theme_bw(base_size = 11) +
@@ -268,8 +198,7 @@ if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_
           geom_line(color = g_col, linewidth = 0.8) +
           geom_point(color = g_col, size = 1.6)
       } else {
-        p_g <- p_g +
-          geom_point(color = g_col, size = 3.0)
+        p_g <- p_g + geom_point(color = g_col, size = 3.0)
       }
 
       if (is.finite(sd_pi) && sd_pi > 0) {
@@ -286,7 +215,7 @@ if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_
       save_custom_plot(p_g, out_prefix, plot_format, plot_width, plot_height, plot_dpi)
     }
 
-    # 2C. Per-gene density (ridgeline) plot from intra-gene sliding windows
+    # 1C. Per-gene density (ridgeline) plot from intra-gene sliding windows
     gw_stats <- gw_dt[, .(
       n_win   = .N,
       sd_win  = sd(pi, na.rm = TRUE),
@@ -345,7 +274,7 @@ if (nzchar(gene_window_file) && file.exists(gene_window_file) && file.info(gene_
 }
 
 # ------------------------------------------------------------------
-# 3. Global density plot of gene-level Pi distribution
+# 2. Global density plot of gene-level Pi distribution
 # ------------------------------------------------------------------
 if (nrow(dt) >= 3L && is.finite(sd_pi) && sd_pi > 0) {
   p_dens <- ggplot(dt, aes(x = pi)) +
@@ -370,7 +299,7 @@ if (nrow(dt) >= 3L && is.finite(sd_pi) && sd_pi > 0) {
 }
 
 # ------------------------------------------------------------------
-# 4. Bar plot of Pi across all genes (ordered by Pi descending)
+# 3. Bar plot of Pi across all genes (ordered by Pi descending)
 # ------------------------------------------------------------------
 bar_width <- min(22, max(plot_width, nrow(dt) * 0.19))
 
@@ -403,7 +332,7 @@ if (is.finite(sd_pi) && sd_pi > 0) {
 save_custom_plot(p1, paste0(organelle, "_pi_per_gene"), plot_format, bar_width, plot_height, plot_dpi)
 
 # ------------------------------------------------------------------
-# 5. Functional category distribution of Pi
+# 4. Functional category distribution of Pi
 # ------------------------------------------------------------------
 cat_order <- dt[, .(med_pi = median(pi, na.rm = TRUE)), by = functional_category][order(med_pi)]$functional_category
 dt[, functional_category := factor(functional_category, levels = cat_order)]
@@ -426,7 +355,7 @@ cat_height <- max(plot_height, length(cat_order) * 0.38)
 save_custom_plot(p2, paste0(organelle, "_pi_by_category"), plot_format, plot_width, cat_height, plot_dpi)
 
 # ------------------------------------------------------------------
-# 6. Barcode candidate scatter plot: Pi vs PIS% (when PIS > 0)
+# 5. Barcode candidate scatter plot: Pi vs PIS% (when PIS > 0)
 # ------------------------------------------------------------------
 if (max(dt$pis_pct, na.rm = TRUE) > 0) {
   hot_dt <- dt[Hotspot_Status == "Hotspot (> Mean + 1 SD)"]
@@ -457,5 +386,5 @@ if (max(dt$pis_pct, na.rm = TRUE) > 0) {
   save_custom_plot(p3, paste0(organelle, "_pi_vs_pis"), plot_format, plot_width, plot_height, plot_dpi)
 }
 
-cat(sprintf("[PI_PLOT] Generated Pi diversity, per-gene sliding-window, and density plots for %s (%d genes).\n",
+cat(sprintf("[PI_PLOT] Generated per-gene Pi diversity, sliding-window, and density plots for %s (%d genes).\n",
             organelle, nrow(dt)))

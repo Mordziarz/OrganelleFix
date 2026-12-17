@@ -10,22 +10,18 @@ import sys
 from Bio import SeqIO
 from Bio.Seq import Seq
 
-VALID_BASES = {"A", "C", "G", "T"}
-
 
 def parse_arguments():
     p = argparse.ArgumentParser(
-        description="Compute per-gene and sliding-window nucleotide diversity (Pi), S, PIS, and Watterson's theta."
+        description="Compute per-gene nucleotide diversity (Pi), S, PIS, Watterson's theta, and intra-gene sliding windows."
     )
     p.add_argument("--organelle", required=True, help="Organelle name (plastome/mitogenome)")
     p.add_argument("--samples", required=True, nargs="+", help="List of sample IDs")
     p.add_argument("--cds_files", required=True, nargs="+", help="List of CDS FASTA files")
     p.add_argument("--genetic-code", type=int, default=11, help="NCBI translation table (11=plastid, 1=plant mito)")
     p.add_argument("--min-occupancy", type=float, default=1.0, help="Min fraction of samples required per gene (0-1)")
-    p.add_argument("--window-size", type=int, default=600, help="Sliding window size (bp) across concatenated CDS")
-    p.add_argument("--step-size", type=int, default=200, help="Sliding window step (bp) across concatenated CDS")
-    p.add_argument("--gene-window", type=int, default=90, help="Intra-gene sliding window size (bp) for density plots")
-    p.add_argument("--gene-step", type=int, default=15, help="Intra-gene sliding window step (bp) for density plots")
+    p.add_argument("--gene-window", type=int, default=90, help="Intra-gene sliding window size (bp)")
+    p.add_argument("--gene-step", type=int, default=15, help="Intra-gene sliding window step (bp)")
     p.add_argument("--threads", type=int, default=1, help="Number of CPU threads for MAFFT")
     return p.parse_args()
 
@@ -232,7 +228,6 @@ def align_gene(gene, present_samples, sample_data, threads):
 
 
 def compute_site_arrays(seqs):
-    """Precompute per-column Nei (1987) site Pi, validity, S, and PIS arrays."""
     n = len(seqs)
     aln_len = len(seqs[0]) if n > 0 else 0
 
@@ -285,7 +280,6 @@ def prefix_sum(arr):
 
 
 def compute_window_stats(site_pi, site_valid, site_var, site_pis, win_size, step_size):
-    """Fast O(1)-per-window sliding window metrics via prefix sums."""
     aln_len = len(site_pi)
     if aln_len == 0:
         return []
@@ -306,7 +300,7 @@ def compute_window_stats(site_pi, site_valid, site_var, site_pis, win_size, step
 
     windows = []
     for idx, s in enumerate(starts, start=1):
-        e = s + w  # exclusive 0-based
+        e = s + w
         n_val = p_val[e] - p_val[s]
         n_var = p_var[e] - p_var[s]
         n_pis = p_pis[e] - p_pis[s]
@@ -374,27 +368,13 @@ def main():
         "pis_pct",
         "pi",
         "theta_w",
-        "supermatrix_start",
-        "supermatrix_end",
-        "is_hotspot",
-    ]
-
-    win_fields = [
-        "window_id",
-        "start",
-        "end",
-        "midpoint",
-        "valid_sites",
-        "variable_sites_S",
-        "pis_count",
-        "pi",
-        "genes_covered",
         "is_hotspot",
     ]
 
     gwin_fields = [
         "gene",
         "functional_category",
+        "aligned_length_bp",
         "window_id",
         "gene_start",
         "gene_end",
@@ -406,7 +386,6 @@ def main():
     ]
 
     out_tsv = f"{args.organelle}_pi_diversity.tsv"
-    out_win_tsv = f"{args.organelle}_pi_sliding_window.tsv"
     out_gwin_tsv = f"{args.organelle}_pi_gene_windows.tsv"
 
     if not selected_genes:
@@ -416,25 +395,17 @@ def main():
         )
         with open(out_tsv, "w", newline="") as fh:
             csv.DictWriter(fh, fieldnames=gene_fields, delimiter="\t").writeheader()
-        with open(out_win_tsv, "w", newline="") as fh:
-            csv.DictWriter(fh, fieldnames=win_fields, delimiter="\t").writeheader()
         with open(out_gwin_tsv, "w", newline="") as fh:
             csv.DictWriter(fh, fieldnames=gwin_fields, delimiter="\t").writeheader()
         sys.exit(0)
 
     print(
-        f"[PI] {args.organelle}: computing Pi & sliding windows for {len(selected_genes)} genes "
-        f"(supermatrix={args.window_size}/{args.step_size} bp, gene={args.gene_window}/{args.gene_step} bp)..."
+        f"[PI] {args.organelle}: computing per-gene Pi & intra-gene sliding windows for {len(selected_genes)} genes "
+        f"(window={args.gene_window}/{args.gene_step} bp)..."
     )
 
     rows = []
     gene_window_rows = []
-    super_pi = []
-    super_valid = []
-    super_var = []
-    super_pis = []
-    gene_spans = []  # (start_1based, end_1based, gene_name)
-    curr_pos = 1
 
     for order_idx, (gene, present) in enumerate(selected_genes, start=1):
         aln_map, mode = align_gene(gene, present, sample_data, args.threads)
@@ -458,15 +429,6 @@ def main():
         pis_pct = (pis_cnt / valid_cnt * 100.0) if valid_cnt > 0 else 0.0
 
         fcat = get_functional_category(gene, args.organelle)
-        sm_start = curr_pos
-        sm_end = curr_pos + aln_len - 1
-        curr_pos = sm_end + 1
-        gene_spans.append((sm_start, sm_end, gene))
-
-        super_pi.extend(site_pi)
-        super_valid.extend(site_valid)
-        super_var.extend(site_var)
-        super_pis.extend(site_pis)
 
         rows.append({
             "gene": gene,
@@ -484,17 +446,15 @@ def main():
             "pis_pct": round(pis_pct, 3),
             "pi": round(pi_val, 6),
             "theta_w": round(theta_w, 6),
-            "supermatrix_start": sm_start,
-            "supermatrix_end": sm_end,
             "is_hotspot": "FALSE",
         })
 
-        # Intra-gene sliding windows for per-gene density plots
         g_wins = compute_window_stats(site_pi, site_valid, site_var, site_pis, args.gene_window, args.gene_step)
         for gw in g_wins:
             gene_window_rows.append({
                 "gene": gene,
                 "functional_category": fcat,
+                "aligned_length_bp": aln_len,
                 "window_id": gw["window_id"],
                 "gene_start": gw["start"],
                 "gene_end": gw["end"],
@@ -505,7 +465,6 @@ def main():
                 "pi": gw["pi"],
             })
 
-    # Gene-level hotspot classification (Mean + 1 SD)
     pi_vals = [r["pi"] for r in rows]
     if len(pi_vals) >= 2:
         mean_pi = statistics.mean(pi_vals)
@@ -538,32 +497,9 @@ def main():
         w.writeheader()
         w.writerows(gene_window_rows)
 
-    # Supermatrix sliding window (genomic gene order)
-    sm_windows = compute_window_stats(super_pi, super_valid, super_var, super_pis, args.window_size, args.step_size)
-    sm_pi_vals = [w["pi"] for w in sm_windows]
-    if len(sm_pi_vals) >= 2:
-        sm_mean = statistics.mean(sm_pi_vals)
-        sm_sd = statistics.stdev(sm_pi_vals)
-        sm_thr = sm_mean + sm_sd
-    else:
-        sm_mean = sm_pi_vals[0] if sm_pi_vals else 0.0
-        sm_sd = 0.0
-        sm_thr = sm_mean
-
-    for w in sm_windows:
-        ws, we = w["start"], w["end"]
-        covered = [g for (gs, ge, g) in gene_spans if gs <= we and ge >= ws]
-        w["genes_covered"] = ",".join(covered) if covered else "NA"
-        w["is_hotspot"] = "TRUE" if (sm_sd > 0 and w["pi"] > sm_thr and w["pi"] > 0) else "FALSE"
-
-    with open(out_win_tsv, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=win_fields, delimiter="\t")
-        w.writeheader()
-        w.writerows(sm_windows)
-
     print(
         f"[PI] {args.organelle}: {len(rows)} genes (mean Pi={mean_pi:.5f}, hotspots={len(hotspots)}) | "
-        f"{len(sm_windows)} supermatrix windows | {len(gene_window_rows)} intra-gene windows."
+        f"{len(gene_window_rows)} intra-gene windows."
     )
 
 

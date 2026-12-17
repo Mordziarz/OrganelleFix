@@ -112,7 +112,6 @@ if (nrow(df_wide_stats) == 0L) {
 max_kaks <- max(df_wide_stats$Ka_Ks, na.rm = TRUE)
 if (!is.finite(max_kaks) || max_kaks <= 0) max_kaks <- 1.0
 
-# 1. Scatter plot: Ks vs Ka
 pA <- ggplot(df_wide_stats, aes(x = Ks, y = Ka, color = Functional_Category, size = Ka_Ks)) +
   geom_point(alpha = 0.65) +
   geom_abline(slope = 1, linetype = "dashed", color = "black", linewidth = 0.8) +
@@ -122,7 +121,6 @@ pA <- ggplot(df_wide_stats, aes(x = Ks, y = Ka, color = Functional_Category, siz
   theme(legend.position = "right")
 save_custom_plot(pA, paste0(organelle, "_kaks_scatter"), plot_format, plot_width, plot_height, plot_dpi)
 
-# 2. Ridges plot by functional category
 cat_counts <- table(df_wide_stats$Functional_Category)
 df_dense <- df_wide_stats %>% filter(Functional_Category %in% names(cat_counts[cat_counts >= 2L]))
 
@@ -142,7 +140,6 @@ pB <- if (nrow(df_dense) >= 2L) {
 }
 save_custom_plot(pB, paste0(organelle, "_kaks_ridges"), plot_format, plot_width, plot_height, plot_dpi)
 
-# 3. Density plot by functional category
 pC <- if (nrow(df_dense) >= 2L) {
   ggplot(df_dense, aes(x = Ka_Ks, color = Functional_Category, fill = Functional_Category)) +
     geom_density(alpha = 0.2, linewidth = 0.9) +
@@ -160,7 +157,6 @@ pC <- if (nrow(df_dense) >= 2L) {
 }
 save_custom_plot(pC, paste0(organelle, "_kaks_density"), plot_format, plot_width, plot_height, plot_dpi)
 
-# 4. Selection category counts barplot
 df_bar <- df_wide_stats %>%
   drop_na(selection_type) %>%
   count(selection_type, name = "Count", .drop = FALSE) %>%
@@ -187,7 +183,6 @@ pD <- ggplot(df_bar, aes(x = selection_type, y = Count, fill = selection_type)) 
   coord_flip()
 save_custom_plot(pD, paste0(organelle, "_kaks_selection"), plot_format, plot_width, plot_height, plot_dpi)
 
-# 5. Optional group comparison (if >= 2 comparison groups among non-reference samples)
 valid_groups <- unique(df_wide_stats$Comparison_Group[df_wide_stats$Comparison_Group != "Unassigned"])
 if (length(valid_groups) >= 2L) {
   stat_df <- df_wide_stats %>% filter(Comparison_Group %in% valid_groups)

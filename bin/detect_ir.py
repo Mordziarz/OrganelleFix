@@ -94,7 +94,7 @@ def load_bed_features(bed_path, target_chrom):
     return dedup
 
 
-def run_self_blast_minus(fasta_path, threads):
+def run_self_blast_minus(fasta_path, target_chrom, threads):
     if not shutil.which("blastn"):
         print("[ERROR] blastn not found in PATH.", file=sys.stderr)
         sys.exit(1)
@@ -123,6 +123,8 @@ def run_self_blast_minus(fasta_path, threads):
                 for line in fh:
                     cols = line.strip().split("\t")
                     if len(cols) < 10:
+                        continue
+                    if cols[0].strip() != target_chrom or cols[1].strip() != target_chrom:
                         continue
                     q1, q2 = sorted((int(cols[2]), int(cols[3])))
                     s1, s2 = sorted((int(cols[4]), int(cols[5])))
@@ -198,8 +200,8 @@ def chain_minus_hsps(hsps, max_gap, min_identity):
     return cand + chains
 
 
-def detect_best_ir(fasta_path, genome_len, min_len, min_identity, max_gap, threads):
-    hsps = run_self_blast_minus(fasta_path, threads)
+def detect_best_ir(fasta_path, target_chrom, genome_len, min_len, min_identity, max_gap, threads):
+    hsps = run_self_blast_minus(fasta_path, target_chrom, threads)
     if not hsps:
         return None
 
@@ -461,6 +463,7 @@ def main():
     genes = load_bed_features(args.bed, chrom)
     best_ir = detect_best_ir(
         args.fasta,
+        target_chrom=chrom,
         genome_len=genome_len,
         min_len=args.min_len,
         min_identity=args.min_identity,
@@ -508,6 +511,7 @@ def main():
             w.writerow(row)
         with open(out_jgene_tsv, "w", newline="") as fh:
             csv.DictWriter(fh, fieldnames=jgene_fields, delimiter="\t").writeheader()
+        open(f"{args.sample_id}_ir_regions.bed", "w").close()
         print(f"[IR] {args.sample_id}: No inverted repeat >= {args.min_len} bp detected (total={genome_len} bp).")
         sys.exit(0)
 
