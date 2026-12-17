@@ -386,7 +386,7 @@ Computes pairwise $K_a$, $K_s$, and $K_a/K_s$ across shared CDS relative to the 
 
 Builds concatenated CDS alignments (MAFFT) and maximum-likelihood phylogenies (IQ-TREE with `ModelFinder` and ultrafast bootstrap), with optional outgroup rooting and `comparison_group` tip annotation.
 
-![tree](plots/tree.png)
+![tree](plots/plastome_phylogeny_tree.png)
 
 ---
 
@@ -401,9 +401,9 @@ Identifies intracellular DNA transfers between paired plastomes and mitogenomes 
 | JF729200.1 | OP474144.1 | 99.608 | 510 | 364676 | 365185 | 105187 | 105695 | none | rrn23 (g_len=2810, ov_len=508, g_perc=18.1%, t_perc=99.6%) | Unidentified |
 | JF729200.1 | OP474144.1 | 95.257 | 506 | 334343 | 334837 | 898 | 394 | none | psbA (g_len=1062, ov_len=504, g_perc=47.5%, t_perc=99.6%) | PT -> MT |
 
-![transfers_plot1](plots/transfers_plot1-1.png)
+![transfers_plot1](plots/transfers_plot1.png)
 
-![transfers_plot2](plots/transfers_plot2-1.png)
+![transfers_plot2](plots/transfers_plot2.png)
 
 ---
 
