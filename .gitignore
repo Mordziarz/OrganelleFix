@@ -1,1 +1,8 @@
-printf "\n__pycache__/\n*.py[cod]\n" >> .gitignore
+cat << 'EOF' > .gitignore
+__pycache__/
+*.py[cod]
+.nextflow*
+work/
+results*/
+*.log
+EOF
