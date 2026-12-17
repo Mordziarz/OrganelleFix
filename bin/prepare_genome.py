@@ -210,6 +210,29 @@ def subtract_introns_from_span(span_s, span_e, intron_ivs):
     return exons if len(exons) >= 2 else []
 
 
+def merge_overlapping_gene_spans(rows):
+    """Merge strictly overlapping duplicate 'gene' spans for the same (chrom, gene, strand)."""
+    non_gene = [r for r in rows if r[4] != "gene"]
+    gene_groups = defaultdict(list)
+    for r in rows:
+        if r[4] == "gene":
+            gene_groups[(r[0], r[3].lower(), r[5])].append(r)
+
+    merged_genes = []
+    for grows in gene_groups.values():
+        grows.sort(key=lambda r: (r[1], r[2]))
+        cur = list(grows[0])
+        for r in grows[1:]:
+            if r[1] < cur[2]:
+                cur[2] = max(cur[2], r[2])
+            else:
+                merged_genes.append(cur)
+                cur = list(r)
+        merged_genes.append(cur)
+
+    return non_gene + merged_genes
+
+
 def clean_gene_key(name):
     if not name:
         return "unnamed"
@@ -350,6 +373,9 @@ def standardize_bed_rows(raw_rows):
                     row[3] = target_nm
                     break
 
+    # Collapse overlapping duplicate 'gene' spans before checking parent/child exon nesting
+    cleaned = merge_overlapping_gene_spans(cleaned)
+
     # Enforce consistent parent ('gene') vs nested disjoint exons ('CDS'/'tRNA'/'rRNA')
     by_gene = defaultdict(list)
     for idx, row in enumerate(cleaned):
@@ -376,6 +402,8 @@ def standardize_bed_rows(raw_rows):
                     for _, _, ci in children:
                         if cleaned[ci][4] == "gene":
                             cleaned[ci][4] = spec_type
+
+    cleaned = merge_overlapping_gene_spans(cleaned)
 
     ftype_rank = {"gene": 0, "CDS": 1, "rRNA": 2, "tRNA": 3}
     dedup = sorted(
