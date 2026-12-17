@@ -164,9 +164,17 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
       label_dt <- unique(label_dt[, .(chr, start, end, name, category, color)], by = c("chr", "start", "end", "name"))
       setorder(label_dt, chr, start, end)
 
-      n_cds  <- nrow(label_dt[!(category %in% c("Transfer RNA", "Ribosomal RNA"))])
-      n_trna <- nrow(label_dt[category == "Transfer RNA"])
-      n_rrna <- nrow(label_dt[category == "Ribosomal RNA"])
+      n_cds <- data.table::uniqueN(
+        bed_dt[tolower(ftype) == "cds", .(chr, name)]
+      )
+
+      n_trna <- data.table::uniqueN(
+        bed_dt[tolower(ftype) == "trna", .(chr, name)]
+      )
+
+      n_rrna <- data.table::uniqueN(
+        bed_dt[tolower(ftype) == "rrna", .(chr, name)]
+      )
     }
   }
 }
