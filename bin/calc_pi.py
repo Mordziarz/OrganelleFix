@@ -162,7 +162,17 @@ def compute_site_arrays(seqs):
     n = len(seqs)
     aln_len = len(seqs[0]) if n > 0 else 0
 
+    a1_cache = {}
+
+    def get_a1(k):
+        val = a1_cache.get(k)
+        if val is None:
+            val = sum(1.0 / j for j in range(1, k))
+            a1_cache[k] = val
+        return val
+
     site_pi = [0.0] * aln_len
+    site_theta = [0.0] * aln_len
     site_valid = [0] * aln_len
     site_complete = [0] * aln_len
     site_var = [0] * aln_len
@@ -194,11 +204,12 @@ def compute_site_arrays(seqs):
 
         if diff_pairs_x2 > 0:
             site_var[pos] = 1
+            site_theta[pos] = 1.0 / get_a1(k)
             ge2 = (cA >= 2) + (cC >= 2) + (cG >= 2) + (cT >= 2)
             if ge2 >= 2:
                 site_pis[pos] = 1
 
-    return site_pi, site_valid, site_complete, site_var, site_pis
+    return site_pi, site_theta, site_valid, site_complete, site_var, site_pis
 
 
 def prefix_sum(arr):
@@ -235,7 +246,7 @@ def compute_window_stats(site_pi, site_valid, site_var, site_pis, win_size, step
         n_val = p_val[e] - p_val[s]
         n_var = p_var[e] - p_var[s]
         n_pis = p_pis[e] - p_pis[s]
-        pi_w = (p_pi[e] - p_pi[s]) / n_val if n_val > 0 else 0.0
+        pi_w = round((p_pi[e] - p_pi[s]) / n_val, 6) if n_val > 0 else "NA"
         windows.append({
             "window_id": idx,
             "start": s + 1,
@@ -244,7 +255,7 @@ def compute_window_stats(site_pi, site_valid, site_var, site_pis, win_size, step
             "valid_sites": n_val,
             "variable_sites_S": n_var,
             "pis_count": n_pis,
-            "pi": round(pi_w, 6),
+            "pi": pi_w,
         })
     return windows
 
@@ -298,6 +309,7 @@ def main():
         "pis_count",
         "pis_pct",
         "pi",
+        "pi_complete",
         "theta_w",
         "is_hotspot",
     ]
@@ -345,17 +357,22 @@ def main():
             continue
 
         present_seqs = [aln_map[s] for s in present if s in aln_map]
-        site_pi, site_valid, site_complete, site_var, site_pis = compute_site_arrays(present_seqs)
+        site_pi, site_theta, site_valid, site_complete, site_var, site_pis = compute_site_arrays(present_seqs)
 
         valid_cnt = sum(site_valid)
         complete_cnt = sum(site_complete)
         var_cnt = sum(site_var)
         pis_cnt = sum(site_pis)
+
         pi_val = (sum(site_pi) / valid_cnt) if valid_cnt > 0 else 0.0
+        pi_comp_val = (
+            round(sum(p for p, c in zip(site_pi, site_complete) if c) / complete_cnt, 6)
+            if complete_cnt > 0 else "NA"
+        )
+        # Gap-adjusted Watterson's theta (reduces identically to S / (a1(n) * L) when no gaps are present)
+        theta_w = (sum(site_theta) / valid_cnt) if valid_cnt > 0 else 0.0
 
         n_pres = len(present_seqs)
-        a1 = sum(1.0 / k for k in range(1, n_pres))
-        theta_w = (var_cnt / a1) / valid_cnt if (valid_cnt > 0 and a1 > 0) else 0.0
         var_pct = (var_cnt / valid_cnt * 100.0) if valid_cnt > 0 else 0.0
         pis_pct = (pis_cnt / valid_cnt * 100.0) if valid_cnt > 0 else 0.0
 
@@ -376,6 +393,7 @@ def main():
             "pis_count": pis_cnt,
             "pis_pct": round(pis_pct, 3),
             "pi": round(pi_val, 6),
+            "pi_complete": pi_comp_val,
             "theta_w": round(theta_w, 6),
             "is_hotspot": "FALSE",
         })

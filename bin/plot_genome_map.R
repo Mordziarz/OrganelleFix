@@ -57,7 +57,6 @@ sectors_df <- data.frame(
   end   = as.numeric(width(seqs)),
   stringsAsFactors = FALSE
 )
-chr_len_map <- setNames(sectors_df$end, sectors_df$chr)
 
 cat_palette <- load_gene_category_colors(plot_colors)
 
@@ -70,157 +69,12 @@ default_ir_colors <- c(
 ir_cols <- load_module_colors(plot_colors, "ir", default_ir_colors)
 
 # ------------------------------------------------------------------
-# Helper: accurately count total loci & unique genes from BED
-# (handles cis-spliced exons, trans-spliced genes, IR copies, and origin wrap)
-# ------------------------------------------------------------------
-count_organelle_loci <- function(bdt, spans_ref, target_class, org, clen_map) {
-  if (nrow(bdt) == 0L) return(list(total = 0L, unique = 0L))
-  has_explicit <- any(bdt$ftype %in% c("cds", "trna", "rrna"))
-
-  if (target_class == "CDS") {
-    sub <- if (has_explicit) bdt[ftype == "cds"] else bdt[!(category %in% c("Transfer RNA", "Ribosomal RNA"))]
-  } else if (target_class == "tRNA") {
-    sub <- if (has_explicit) bdt[ftype == "trna"] else bdt[category == "Transfer RNA"]
-  } else {
-    sub <- if (has_explicit) bdt[ftype == "rrna"] else bdt[category == "Ribosomal RNA"]
-  }
-
-  if (nrow(sub) == 0L) return(list(total = 0L, unique = 0L))
-
-  sub <- copy(sub)
-  sub[, gkey := tolower(gsub("[^a-zA-Z0-9.-]", "", name))]
-  sub <- sub[nzchar(gkey)]
-  if (nrow(sub) == 0L) return(list(total = 0L, unique = 0L))
-
-  n_unique <- uniqueN(sub$gkey)
-  trans_spliced <- c("nad1", "nad2", "nad5", "rps12")
-  max_gap <- if (target_class == "tRNA") {
-    3000
-  } else if (org %in% c("plastome", "chloroplast", "plastid", "cp")) {
-    5000
-  } else {
-    20000
-  }
-
-  sp_dt <- if (!is.null(spans_ref) && nrow(spans_ref) > 0L) {
-    tmp <- copy(spans_ref)
-    tmp[, gkey := tolower(gsub("[^a-zA-Z0-9.-]", "", name))]
-    tmp
-  } else {
-    data.table()
-  }
-
-  total_loci <- 0L
-  for (gk in unique(sub$gkey)) {
-    if (target_class == "CDS" && (gk %in% trans_spliced)) {
-      total_loci <- total_loci + 1L
-      next
-    }
-
-    gsub_dt <- sub[gkey == gk]
-    cs_keys <- unique(gsub_dt[, .(chr, strand)])
-
-    for (r_idx in seq_len(nrow(cs_keys))) {
-      ch <- cs_keys$chr[r_idx]
-      st <- cs_keys$strand[r_idx]
-      ex <- unique(gsub_dt[chr == ch & strand == st, .(start, end)])
-      setorder(ex, start, end)
-
-      # Merge overlapping intervals first
-      m_s <- ex$start[1L]; m_e <- ex$end[1L]
-      merged_s <- numeric(0); merged_e <- numeric(0)
-      if (nrow(ex) > 1L) {
-        for (j in 2:nrow(ex)) {
-          if (ex$start[j] <= m_e) {
-            m_e <- max(m_e, ex$end[j])
-          } else {
-            merged_s <- c(merged_s, m_s); merged_e <- c(merged_e, m_e)
-            m_s <- ex$start[j]; m_e <- ex$end[j]
-          }
-        }
-      }
-      merged_s <- c(merged_s, m_s); merged_e <- c(merged_e, m_e)
-
-      # Group exons under parent 'gene' spans when available; cluster leftovers by gap
-      parent_sp <- if (nrow(sp_dt) > 0L) sp_dt[chr == ch & gkey == gk & strand == st] else data.table()
-      loc_s <- numeric(0); loc_e <- numeric(0)
-      assigned <- rep(FALSE, length(merged_s))
-
-      if (nrow(parent_sp) > 0L) {
-        setorder(parent_sp, start, end)
-        for (p in seq_len(nrow(parent_sp))) {
-          ps <- parent_sp$start[p]; pe <- parent_sp$end[p]
-          inside <- which(!assigned & merged_s >= ps & merged_e <= pe)
-          if (length(inside) > 0L) {
-            assigned[inside] <- TRUE
-            loc_s <- c(loc_s, ps)
-            loc_e <- c(loc_e, pe)
-          }
-        }
-      }
-
-      unass <- which(!assigned)
-      if (length(unass) > 0L) {
-        cur_s <- merged_s[unass[1L]]; cur_e <- merged_e[unass[1L]]
-        if (length(unass) > 1L) {
-          for (u in unass[-1L]) {
-            gap <- merged_s[u] - cur_e
-            if (target_class == "tRNA") {
-              can_merge <- (min(cur_e - cur_s, merged_e[u] - merged_s[u]) < 65) &&
-                           (max(cur_e - cur_s, merged_e[u] - merged_s[u]) <= 200) &&
-                           (gap <= max_gap)
-            } else {
-              can_merge <- (nrow(parent_sp) == 0L) && (gap <= max_gap)
-            }
-            if (can_merge) {
-              cur_e <- max(cur_e, merged_e[u])
-            } else {
-              loc_s <- c(loc_s, cur_s); loc_e <- c(loc_e, cur_e)
-              cur_s <- merged_s[u]; cur_e <- merged_e[u]
-            }
-          }
-        }
-        loc_s <- c(loc_s, cur_s); loc_e <- c(loc_e, cur_e)
-      }
-
-      # Merge circular origin wrap-around split (e.g., produced by orient_genome.py)
-      n_loc <- length(loc_s)
-      clen <- if (ch %in% names(clen_map)) unname(clen_map[ch]) else NA_real_
-      if (n_loc >= 2L && !is.na(clen) && any(loc_s <= 10) && any(loc_e >= clen - 10)) {
-        n_loc <- n_loc - 1L
-      }
-      total_loci <- total_loci + n_loc
-    }
-  }
-
-  list(total = as.integer(total_loci), unique = as.integer(n_unique))
-}
-
-count_cds_from_fasta <- function(fa_path) {
-  if (is.null(fa_path) || !nzchar(fa_path) || !file.exists(fa_path) || file.info(fa_path)$size == 0) {
-    return(NULL)
-  }
-  hdrs <- grep("^>", readLines(fa_path, warn = FALSE), value = TRUE)
-  if (length(hdrs) == 0L) return(list(total = 0L, unique = 0L))
-
-  gnames <- vapply(hdrs, function(h) {
-    m <- regmatches(h, regexpr("gene=[^[:space:]]+", h, ignore.case = TRUE))
-    raw <- if (length(m) == 1L && nzchar(m)) sub("^gene=", "", m, ignore.case = TRUE) else sub("^>", "", strsplit(h, "\\s+")[[1L]][1L])
-    tolower(gsub("[^a-zA-Z0-9.-]", "", raw))
-  }, character(1L), USE.NAMES = FALSE)
-  gnames <- gnames[nzchar(gnames)]
-
-  list(total = length(hdrs), unique = length(unique(gnames)))
-}
-
-# ------------------------------------------------------------------
 # Load BED annotations (exons vs gene spans for intron display)
 # ------------------------------------------------------------------
 exons_dt <- data.table()
 spans_dt <- data.table()
 label_dt <- data.table()
 n_cds <- 0L; n_trna <- 0L; n_rrna <- 0L
-n_cds_uniq <- 0L; n_trna_uniq <- 0L; n_rrna_uniq <- 0L
 
 if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
   raw_bed <- tryCatch(
@@ -257,6 +111,7 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
       tolower(name) != "unnamed"
     ]
 
+    chr_len_map <- setNames(sectors_df$end, sectors_df$chr)
     if (nrow(bed_dt) > 0L) {
       bed_dt[, `:=`(
         s_tmp = pmax(0, pmin(start, end)),
@@ -310,16 +165,22 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
       label_dt <- unique(label_dt[, .(chr, start, end, name, category, color)], by = c("chr", "start", "end", "name"))
       setorder(label_dt, chr, start, end)
 
-      cds_fa_cnt <- count_cds_from_fasta(cds_file)
-      cds_cnt    <- if (!is.null(cds_fa_cnt)) cds_fa_cnt else count_organelle_loci(bed_dt, spans_dt, "CDS", organelle, chr_len_map)
-      trna_cnt   <- count_organelle_loci(bed_dt, spans_dt, "tRNA", organelle, chr_len_map)
-      rrna_cnt   <- count_organelle_loci(bed_dt, spans_dt, "rRNA", organelle, chr_len_map)
+      n_trna <- nrow(label_dt[category == "Transfer RNA"])
+      n_rrna <- nrow(label_dt[category == "Ribosomal RNA"])
 
-      n_cds  <- cds_cnt$total;  n_cds_uniq  <- cds_cnt$unique
-      n_trna <- trna_cnt$total; n_trna_uniq <- trna_cnt$unique
-      n_rrna <- rrna_cnt$total; n_rrna_uniq <- rrna_cnt$unique
+      cds_lbl <- label_dt[!(category %in% c("Transfer RNA", "Ribosomal RNA"))]
+      if (nrow(cds_lbl) > 0L) {
+        gkeys <- tolower(gsub("[^a-zA-Z0-9]", "", cds_lbl$name))
+        is_ts <- gkeys %in% c("nad1", "nad2", "nad5", "rps12")
+        n_cds <- sum(!is_ts) + length(unique(gkeys[is_ts]))
+      }
     }
   }
+}
+
+# Prefer exact CDS count directly from spliced CDS.fasta when available
+if (nzchar(cds_file) && file.exists(cds_file) && file.info(cds_file)$size > 0) {
+  n_cds <- length(grep("^>", readLines(cds_file, warn = FALSE)))
 }
 
 # ------------------------------------------------------------------
@@ -634,12 +495,8 @@ text(0, 0.09, labels = sample_id, cex = 1.15, font = 4, col = "#111111")
 text(0, 0.01, labels = org_label, cex = 0.90, font = 2, col = "#444444")
 text(0, -0.06, labels = sprintf("%s bp | GC: %.2f%%", format(total_bp, big.mark = ","), global_gc_pct),
      cex = 0.80, col = "#222222")
-text(0, -0.125, labels = sprintf("%d CDS | %d tRNA | %d rRNA", n_cds, n_trna, n_rrna),
-     cex = 0.74, col = "#444444")
-if (n_cds != n_cds_uniq || n_trna != n_trna_uniq || n_rrna != n_rrna_uniq) {
-  text(0, -0.18, labels = sprintf("(%d / %d / %d unique)", n_cds_uniq, n_trna_uniq, n_rrna_uniq),
-       cex = 0.64, col = "#777777")
-}
+text(0, -0.13, labels = sprintf("%d CDS | %d tRNA | %d rRNA", n_cds, n_trna, n_rrna),
+     cex = 0.74, col = "#555555")
 
 circlize::circos.clear()
 
@@ -687,8 +544,5 @@ legend(
 )
 
 dev.off()
-cat(sprintf(
-  "[GENOME_MAP] Saved circular map %s.%s (%s bp, %d CDS [%d uniq] | %d tRNA [%d uniq] | %d rRNA [%d uniq]).\n",
-  out_prefix, plot_format, format(total_bp, big.mark = ","),
-  n_cds, n_cds_uniq, n_trna, n_trna_uniq, n_rrna, n_rrna_uniq
-))
+cat(sprintf("[GENOME_MAP] Saved circular map %s.%s (%s bp, %d CDS | %d tRNA | %d rRNA).\n",
+            out_prefix, plot_format, format(total_bp, big.mark = ","), n_cds, n_trna, n_rrna))

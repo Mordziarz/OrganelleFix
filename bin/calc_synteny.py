@@ -11,7 +11,7 @@ from Bio import SeqIO
 
 def parse_arguments():
     p = argparse.ArgumentParser(
-        description="Compute pairwise BLASTN synteny blocks (collinear and inverted) for ribbon plots and dotplots."
+        description="Compute pairwise BLASTN synteny blocks (1-to-1 filtered ribbons/summary and full dotplots)."
     )
     p.add_argument("--organelle", required=True, help="Organelle name (plastome/mitogenome)")
     p.add_argument("--samples", required=True, nargs="+", help="List of sample IDs")
@@ -19,6 +19,7 @@ def parse_arguments():
     p.add_argument("--min-len", type=int, default=500, help="Minimum BLAST hit length (bp)")
     p.add_argument("--min-identity", type=float, default=80.0, help="Minimum BLAST percent identity")
     p.add_argument("--evalue", type=str, default="1e-10", help="BLASTN E-value threshold")
+    p.add_argument("--max-overlap", type=float, default=0.20, help="Max overlap fraction allowed per arm in 1-to-1 synteny filtering")
     p.add_argument("--threads", type=int, default=1, help="Number of CPU threads")
     return p.parse_args()
 
@@ -106,7 +107,6 @@ def run_pairwise_blast(query_fa, subject_fa, q_offsets, s_offsets, min_len, min_
                         "orientation": orientation,
                     })
 
-        # Sort by bitscore descending so top syntenic blocks are prioritized
         hits.sort(key=lambda h: (h["bitscore"], h["length"]), reverse=True)
         return hits
     finally:
@@ -128,6 +128,62 @@ def merged_bp(intervals):
             cur_s, cur_e = s, e
     total += cur_e - cur_s + 1
     return total
+
+
+def overlap_bp_with_set(interval, kept_intervals):
+    a, b = min(interval), max(interval)
+    ovs = []
+    for ks, ke in kept_intervals:
+        s = max(a, ks)
+        e = min(b, ke)
+        if s <= e:
+            ovs.append((s, e))
+    return merged_bp(ovs)
+
+
+def filter_one_to_one_blocks(hits, q_len, s_len, max_overlap=0.20):
+    """
+    Greedy 1-to-1 synteny block selection (analogous to delta-filter -1).
+    Prevents plastome IRb<->IRa cross-hits and dispersed repeat spaghetti from
+    inflating inverted synteny in ribbon plots and summary metrics, while
+    preserving genuine rearrangements (e.g., SSC inversions).
+    """
+    if not hits:
+        return []
+
+    q_denom = max(1, q_len)
+    s_denom = max(1, s_len)
+
+    def rank_key(h):
+        q_mid = ((h["qstart"] + h["qend"]) / 2.0) / q_denom
+        s_mid = ((h["sstart"] + h["send"]) / 2.0) / s_denom
+        pos_diff = abs(q_mid - s_mid)
+        is_col = 1.0 if h["orientation"] == "collinear" else 0.0
+        # Gentle tie-break favoring collinearity (+1%) and relative positional proximity (-0.5%)
+        eff_score = h["bitscore"] * (1.0 + 0.01 * is_col - 0.005 * pos_diff)
+        return (eff_score, h["bitscore"], h["length"])
+
+    ordered = sorted(hits, key=rank_key, reverse=True)
+    kept = []
+    kept_q = []
+    kept_s = []
+
+    for h in ordered:
+        q_iv = (min(h["qstart"], h["qend"]), max(h["qstart"], h["qend"]))
+        s_iv = (min(h["sstart"], h["send"]), max(h["sstart"], h["send"]))
+        q_span = max(1, q_iv[1] - q_iv[0] + 1)
+        s_span = max(1, s_iv[1] - s_iv[0] + 1)
+
+        q_ov = overlap_bp_with_set(q_iv, kept_q) / q_span
+        s_ov = overlap_bp_with_set(s_iv, kept_s) / s_span
+
+        if q_ov <= max_overlap and s_ov <= max_overlap:
+            kept.append(h)
+            kept_q.append(q_iv)
+            kept_s.append(s_iv)
+
+    kept.sort(key=lambda h: (h["qstart"], h["qend"]))
+    return kept
 
 
 def main():
@@ -156,7 +212,6 @@ def main():
             "primary_chr": info["primary_chr"],
         })
 
-    # Run all pairs for <= 8 genomes (full dotplot coverage); for > 8 genomes run adjacent pairs
     pairs = []
     if n <= 8:
         for i in range(n):
@@ -172,7 +227,7 @@ def main():
 
     print(
         f"[SYNTENY] {args.organelle}: running {len(pairs)} pairwise BLASTN comparisons "
-        f"(min_len={args.min_len} bp, min_id={args.min_identity}%)..."
+        f"(min_len={args.min_len} bp, min_id={args.min_identity}%, 1-to-1 max_overlap={args.max_overlap})..."
     )
 
     for i, j, is_adj in pairs:
@@ -181,7 +236,7 @@ def main():
         g1 = genome_info[s1]
         g2 = genome_info[s2]
 
-        hits = run_pairwise_blast(
+        raw_hits = run_pairwise_blast(
             g1["path"],
             g2["path"],
             g1["offsets"],
@@ -192,11 +247,9 @@ def main():
             threads=args.threads,
         )
 
-        col_iv = []
-        inv_iv = []
-        all_iv = []
-        for h in hits:
-            row = {
+        # Keep all raw hits for pairwise dotplots (preserves IR/repeat anti-diagonals)
+        for h in raw_hits:
+            pairwise_links.append({
                 "sample_1": s1,
                 "sample_2": s2,
                 "track_1": g1["track_order"],
@@ -209,10 +262,35 @@ def main():
                 "pident": h["pident"],
                 "bitscore": h["bitscore"],
                 "orientation": h["orientation"],
-            }
-            pairwise_links.append(row)
+            })
+
+        # Filter to 1-to-1 primary syntenic blocks for ribbons and summary statistics
+        one_to_one = filter_one_to_one_blocks(
+            raw_hits,
+            q_len=g1["total_bp"],
+            s_len=g2["total_bp"],
+            max_overlap=args.max_overlap,
+        )
+
+        col_iv = []
+        inv_iv = []
+        all_iv = []
+        for h in one_to_one:
             if is_adj:
-                adjacent_links.append(row)
+                adjacent_links.append({
+                    "sample_1": s1,
+                    "sample_2": s2,
+                    "track_1": g1["track_order"],
+                    "track_2": g2["track_order"],
+                    "qstart": h["qstart"],
+                    "qend": h["qend"],
+                    "sstart": h["sstart"],
+                    "send": h["send"],
+                    "length": h["length"],
+                    "pident": h["pident"],
+                    "bitscore": h["bitscore"],
+                    "orientation": h["orientation"],
+                })
 
             iv_q = (h["qstart"], h["qend"])
             all_iv.append(iv_q)
@@ -225,9 +303,10 @@ def main():
         cov_all = merged_bp(all_iv)
         cov_col = merged_bp(col_iv)
         cov_inv = merged_bp(inv_iv)
-        n_col = sum(1 for h in hits if h["orientation"] == "collinear")
-        n_inv = sum(1 for h in hits if h["orientation"] == "inverted")
-        mean_id = round(sum(h["pident"] * h["length"] for h in hits) / sum(h["length"] for h in hits), 3) if hits else 0.0
+        n_col = sum(1 for h in one_to_one if h["orientation"] == "collinear")
+        n_inv = sum(1 for h in one_to_one if h["orientation"] == "inverted")
+        tot_len_1to1 = sum(h["length"] for h in one_to_one)
+        mean_id = round(sum(h["pident"] * h["length"] for h in one_to_one) / tot_len_1to1, 3) if tot_len_1to1 > 0 else 0.0
 
         summary_rows.append({
             "sample_1": s1,
@@ -235,7 +314,8 @@ def main():
             "is_adjacent": "TRUE" if is_adj else "FALSE",
             "sample_1_bp": g1["total_bp"],
             "sample_2_bp": g2["total_bp"],
-            "n_blocks_total": len(hits),
+            "n_blocks_raw": len(raw_hits),
+            "n_blocks_total": len(one_to_one),
             "n_blocks_collinear": n_col,
             "n_blocks_inverted": n_inv,
             "covered_q_bp": cov_all,
@@ -255,7 +335,7 @@ def main():
     genome_fields = ["sample_id", "track_order", "total_bp", "n_contigs", "primary_chr"]
     summary_fields = [
         "sample_1", "sample_2", "is_adjacent", "sample_1_bp", "sample_2_bp",
-        "n_blocks_total", "n_blocks_collinear", "n_blocks_inverted",
+        "n_blocks_raw", "n_blocks_total", "n_blocks_collinear", "n_blocks_inverted",
         "covered_q_bp", "covered_q_pct", "collinear_q_bp", "collinear_q_pct",
         "inverted_q_bp", "inverted_q_pct", "weighted_mean_pident",
     ]
@@ -281,8 +361,8 @@ def main():
         w.writerows(summary_rows)
 
     print(
-        f"[SYNTENY] {args.organelle}: saved {len(adjacent_links)} adjacent ribbon links and "
-        f"{len(pairwise_links)} total pairwise blocks."
+        f"[SYNTENY] {args.organelle}: saved {len(adjacent_links)} 1-to-1 adjacent ribbon links and "
+        f"{len(pairwise_links)} total raw pairwise blocks for dotplots."
     )
 
 

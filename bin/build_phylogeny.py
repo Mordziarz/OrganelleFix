@@ -20,6 +20,7 @@ def parse_arguments():
     p.add_argument("--min-occupancy", type=float, default=1.0, help="Min fraction of samples required per gene (0-1)")
     p.add_argument("--model", default="MFP", help="IQ-TREE substitution model")
     p.add_argument("--bootstrap", type=int, default=1000, help="UFBoot replicates (0 to disable)")
+    p.add_argument("--partitioned", action="store_true", help="Pass NEXUS gene partitions (-p) to IQ-TREE")
     p.add_argument("--threads", type=int, default=1, help="Number of CPU threads")
     p.add_argument("--outgroup", default=None, help="Outgroup sample ID for IQ-TREE rooting")
     return p.parse_args()
@@ -79,7 +80,6 @@ def parse_cds(fasta_path, genetic_code):
         if prev is None:
             genes[gname] = entry
         else:
-            # Prefer valid translatable CDS; tie-break by longest sequence
             if (entry["valid_codon"], entry["len"]) > (prev["valid_codon"], prev["len"]):
                 genes[gname] = entry
 
@@ -136,7 +136,6 @@ def align_gene(gene, present_samples, sample_data, threads):
         if ok and len(aln_dna) == len(present_samples):
             return aln_dna, "codon"
 
-    # Fallback: nucleotide alignment if any sample has frameshift / internal stop
     tmp_in = f"temp_{gene}.fna"
     tmp_out = f"aligned_{gene}.fna"
     with open(tmp_in, "w") as fh:
@@ -150,6 +149,13 @@ def align_gene(gene, present_samples, sample_data, threads):
             os.remove(fp)
 
     return aln_dna, "nucleotide"
+
+
+def detect_iqtree_binary():
+    for candidate in ("iqtree3", "iqtree2", "iqtree"):
+        if shutil.which(candidate):
+            return candidate
+    return None
 
 
 def main():
@@ -217,6 +223,8 @@ def main():
         })
 
     supermatrix_file = f"{args.organelle}_supermatrix.fasta"
+    partitions_file = f"{args.organelle}_partitions.nex"
+
     with open(supermatrix_file, "w") as fh:
         for sample in args.samples:
             fh.write(f">{sample}\n{''.join(aligned_sequences[sample])}\n")
@@ -233,7 +241,7 @@ def main():
         w.writeheader()
         w.writerows(gene_summary_rows)
 
-    with open(f"{args.organelle}_partitions.nex", "w") as fh:
+    with open(partitions_file, "w") as fh:
         fh.write("#nexus\nbegin sets;\n")
         for gene, s_pos, e_pos in partitions:
             fh.write(f"    charset {gene} = {s_pos}-{e_pos};\n")
@@ -241,15 +249,18 @@ def main():
 
     total_len = curr_pos - 1
     codon_cnt = sum(1 for r in gene_summary_rows if r["alignment_mode"] == "codon")
-    print(f"[PHYLO] Created {supermatrix_file} ({total_len} bp, {len(selected_genes)} genes: {codon_cnt} codon, {len(selected_genes) - codon_cnt} nucleotide).")
+    print(
+        f"[PHYLO] Created {supermatrix_file} ({total_len} bp, {len(selected_genes)} genes: "
+        f"{codon_cnt} codon, {len(selected_genes) - codon_cnt} nucleotide)."
+    )
 
     if n_samples < 3:
         print(f"[WARNING] IQ-TREE requires >= 3 sequences ({n_samples} provided). Skipping tree inference.")
         sys.exit(0)
 
-    iqtree_bin = "iqtree2" if shutil.which("iqtree2") else "iqtree"
-    if not shutil.which(iqtree_bin):
-        print("[ERROR] Neither 'iqtree2' nor 'iqtree' binary found in PATH!", file=sys.stderr)
+    iqtree_bin = detect_iqtree_binary()
+    if not iqtree_bin:
+        print("[ERROR] Neither 'iqtree3', 'iqtree2', nor 'iqtree' binary found in PATH!", file=sys.stderr)
         sys.exit(1)
 
     iqtree_cmd = [
@@ -261,6 +272,12 @@ def main():
         "-pre", f"{args.organelle}_iqtree",
         "-redo",
     ]
+
+    if args.partitioned:
+        iqtree_cmd.extend(["-p", partitions_file])
+        print(f"[PHYLO] Partitioned mode enabled (-p {partitions_file}).")
+    else:
+        print("[PHYLO] Unpartitioned supermatrix mode (pass --partitioned to use gene partitions).")
 
     if args.bootstrap > 0:
         if n_samples >= 4:

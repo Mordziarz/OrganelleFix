@@ -34,7 +34,7 @@ if (is.null(input_file) || !file.exists(input_file)) {
   stop("Pi diversity table not found: ", input_file, call. = FALSE)
 }
 
-dt <- fread(input_file, sep = "\t", data.table = TRUE)
+dt <- fread(input_file, sep = "\t", na.strings = c("NA", ""), data.table = TRUE)
 
 default_pi_colors <- c(
   "normal"         = "#3B7EA1",
@@ -59,29 +59,32 @@ if (nrow(dt) == 0L || !nzchar(gene_window_file) || !file.exists(gene_window_file
 
 if (!("genomic_order" %in% names(dt))) dt[, genomic_order := seq_len(.N)]
 
-dt[, pi := as.numeric(pi)]
-dt[, aligned_length_bp := as.numeric(aligned_length_bp)]
+dt[, pi := suppressWarnings(as.numeric(pi))]
+dt[, aligned_length_bp := suppressWarnings(as.numeric(aligned_length_bp))]
 dt[, genomic_order := as.integer(genomic_order)]
 dt[, Hotspot_Status := ifelse(toupper(as.character(is_hotspot)) == "TRUE", "Hotspot (> Mean + 1 SD)", "Standard")]
 dt[, Hotspot_Status := factor(Hotspot_Status, levels = c("Standard", "Hotspot (> Mean + 1 SD)"))]
 
 mean_pi <- mean(dt$pi, na.rm = TRUE)
-sd_pi   <- if (nrow(dt) >= 2L) sd(dt$pi, na.rm = TRUE) else 0
+sd_pi   <- if (sum(!is.na(dt$pi)) >= 2L) sd(dt$pi, na.rm = TRUE) else 0
 thr_pi  <- mean_pi + sd_pi
 
-gw_dt <- fread(gene_window_file, sep = "\t", data.table = TRUE)
+gw_dt <- fread(gene_window_file, sep = "\t", na.strings = c("NA", ""), data.table = TRUE)
+if (nrow(gw_dt) > 0L) {
+  gw_dt[, `:=`(
+    midpoint = suppressWarnings(as.numeric(midpoint)),
+    pi       = suppressWarnings(as.numeric(pi))
+  )]
+  gw_dt <- gw_dt[!is.na(midpoint) & !is.na(pi)]
+}
+
 if (nrow(gw_dt) == 0L) {
   p_empty <- ggplot() +
-    annotate("text", x = 0, y = 0, label = "No sliding-window records available") +
+    annotate("text", x = 0, y = 0, label = "No valid sliding-window records available") +
     theme_void()
   save_custom_plot(p_empty, paste0(organelle, "_pi_sliding_window_per_gene"), plot_format, plot_width, plot_height, plot_dpi)
   quit(save = "no", status = 0)
 }
-
-gw_dt[, `:=`(
-  midpoint = as.numeric(midpoint),
-  pi       = as.numeric(pi)
-)]
 
 gene_meta <- dt[, .(
   gene           = as.character(gene),
@@ -164,6 +167,7 @@ dir.create(per_gene_dir, showWarnings = FALSE, recursive = TRUE)
 
 for (g_name in order_dt$gene) {
   sub_dt <- gw_dt[gene == g_name][order(midpoint)]
+  if (nrow(sub_dt) == 0L) next
   g_stat <- as.character(sub_dt$Hotspot_Status[1L])
   g_col  <- if (!is.na(g_stat) && g_stat == "Hotspot (> Mean + 1 SD)") {
     unname(pi_cols["hotspot"])

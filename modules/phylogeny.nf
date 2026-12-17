@@ -23,6 +23,7 @@ process PHYLOGENY {
     def cds_arg      = cds_files.collect  { "\"${it}\"" }.join(' ')
     def outgroup_val = (organelle == 'plastome') ? params.outgroup_plastome : params.outgroup_mitogenome
     def outgroup_arg = outgroup_val ? "--outgroup \"${outgroup_val}\"" : ""
+    def part_arg     = (params.containsKey('phylo_partitioned') && params.phylo_partitioned) ? "--partitioned" : ""
     def genetic_code = (organelle == 'plastome') ? params.qc_plastome_code : params.qc_mitogenome_code
 
     """
@@ -35,6 +36,7 @@ process PHYLOGENY {
         --model "${params.iqtree_model}" \
         --bootstrap ${params.iqtree_bootstrap} \
         --threads ${task.cpus} \
+        ${part_arg} \
         ${outgroup_arg}
 
     if [ -s "${organelle}_iqtree.treefile" ]; then
