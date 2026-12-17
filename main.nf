@@ -4,11 +4,14 @@ include { PREPARE_GENOME }                                                from '
 include { ORIENT_GENOME }                                                 from './modules/orient_genome'
 include { GENOME_QC; QC_SUMMARY }                                         from './modules/genome_qc'
 include { RSCU_ANALYSIS }                                                 from './modules/rscu_analysis'
+include { CODON_BIAS }                                                    from './modules/codon_bias'
 include { TRANSGENOMES }                                                  from './modules/transgenomes'
 include { SSR_ANALYSIS; SSR_SUMMARY }                                     from './modules/ssr_analysis'
 include { REPEATS_ANALYSIS; REPEATS_SUMMARY }                             from './modules/repeats_analysis'
 include { IR_BOUNDARIES; IR_SUMMARY; SSR_IR_SUMMARY; REPEATS_IR_SUMMARY } from './modules/ir_boundaries'
 include { GENOME_MAP }                                                    from './modules/genome_map'
+include { SYNTENY }                                                       from './modules/synteny'
+include { GENE_CONTENT }                                                  from './modules/gene_content'
 include { KAKS_ANALYSIS }                                                 from './modules/kaks_analysis'
 include { PI_DIVERSITY }                                                  from './modules/pi_diversity'
 include { PHYLOGENY }                                                     from './modules/phylogeny'
@@ -36,7 +39,10 @@ workflow {
         return null
     }
 
-    def valid_modules = ['qc', 'rscu', 'transgenomes', 'ssr', 'repeats', 'kaks', 'pi', 'ir', 'map', 'phylogeny']
+    def valid_modules = [
+        'qc', 'rscu', 'codon_bias', 'transgenomes', 'ssr', 'repeats',
+        'kaks', 'pi', 'ir', 'map', 'synteny', 'gene_content', 'phylogeny'
+    ]
     def selected_modules = [] as Set
 
     if (params.qc_only) {
@@ -54,6 +60,7 @@ workflow {
     } else {
         if (params.run_qc)           selected_modules << 'qc'
         if (params.run_rscu)         selected_modules << 'rscu'
+        if (params.run_codon_bias)   selected_modules << 'codon_bias'
         if (params.run_transgenomes) selected_modules << 'transgenomes'
         if (params.run_ssr)          selected_modules << 'ssr'
         if (params.run_repeats)      selected_modules << 'repeats'
@@ -61,6 +68,8 @@ workflow {
         if (params.run_pi)           selected_modules << 'pi'
         if (params.run_ir)           selected_modules << 'ir'
         if (params.run_map)          selected_modules << 'map'
+        if (params.run_synteny)      selected_modules << 'synteny'
+        if (params.run_gene_content) selected_modules << 'gene_content'
         if (params.run_phylogeny)    selected_modules << 'phylogeny'
     }
 
@@ -274,7 +283,55 @@ workflow {
         GENOME_MAP(ch_genome_data, ch_plot_colors)
     }
 
-    if ('kaks' in selected_modules || 'pi' in selected_modules || 'phylogeny' in selected_modules) {
+    if ('synteny' in selected_modules) {
+        ch_pt_syn = ch_genome_data
+            .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
+            .map { meta, genome, cds, bed -> tuple(meta.sample_id, genome) }
+            .toList()
+            .filter { list -> list.size() >= 2 }
+            .map { list ->
+                def sorted = list.sort { it[0] }
+                tuple('plastome', sorted.collect { it[0] }, sorted.collect { it[1] })
+            }
+
+        ch_mt_syn = ch_genome_data
+            .filter { meta, genome, cds, bed -> meta.organelle == 'mitogenome' }
+            .map { meta, genome, cds, bed -> tuple(meta.sample_id, genome) }
+            .toList()
+            .filter { list -> list.size() >= 2 }
+            .map { list ->
+                def sorted = list.sort { it[0] }
+                tuple('mitogenome', sorted.collect { it[0] }, sorted.collect { it[1] })
+            }
+
+        SYNTENY(ch_pt_syn.mix(ch_mt_syn), ch_plot_colors, ch_samples_table)
+    }
+
+    if ('gene_content' in selected_modules) {
+        ch_pt_gc = ch_genome_data
+            .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
+            .map { meta, genome, cds, bed -> tuple(meta.sample_id, bed, cds) }
+            .toList()
+            .filter { list -> list.size() > 0 }
+            .map { list ->
+                def sorted = list.sort { it[0] }
+                tuple('plastome', sorted.collect { it[0] }, sorted.collect { it[1] }, sorted.collect { it[2] })
+            }
+
+        ch_mt_gc = ch_genome_data
+            .filter { meta, genome, cds, bed -> meta.organelle == 'mitogenome' }
+            .map { meta, genome, cds, bed -> tuple(meta.sample_id, bed, cds) }
+            .toList()
+            .filter { list -> list.size() > 0 }
+            .map { list ->
+                def sorted = list.sort { it[0] }
+                tuple('mitogenome', sorted.collect { it[0] }, sorted.collect { it[1] }, sorted.collect { it[2] })
+            }
+
+        GENE_CONTENT(ch_pt_gc.mix(ch_mt_gc), ch_plot_colors, ch_samples_table)
+    }
+
+    if ('kaks' in selected_modules || 'pi' in selected_modules || 'phylogeny' in selected_modules || 'codon_bias' in selected_modules) {
         ch_plastome_cds = ch_genome_data
             .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
             .map { meta, genome, cds, bed -> tuple(meta.sample_id, cds) }
@@ -296,6 +353,10 @@ workflow {
             }
 
         ch_organelle_cds = ch_plastome_cds.mix(ch_mitogenome_cds)
+
+        if ('codon_bias' in selected_modules) {
+            CODON_BIAS(ch_organelle_cds, ch_plot_colors, ch_samples_table)
+        }
 
         if ('kaks' in selected_modules) {
             ch_kaks_input = ch_organelle_cds

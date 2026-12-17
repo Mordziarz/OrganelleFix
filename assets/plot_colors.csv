@@ -32,3 +32,15 @@ ir,IRb,#F28E2B
 ir,SSC,#59A14F
 ir,IRa,#E15759
 ir,No_IR,#999999
+synteny,collinear,#3B7EA1
+synteny,inverted,#D95F02
+synteny,backbone,#2C3E50
+codon_bias,curve,#B22222
+codon_bias,regression,#1B4F72
+codon_bias,neutral_line,#555555
+codon_bias,mean_point,#D95F02
+gene_content,0,#F0F0F0
+gene_content,1,#4E79A7
+gene_content,2,#F28E2B
+gene_content,3+,#D55E00
+gene_content,absent,#E5E5E5
