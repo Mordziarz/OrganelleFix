@@ -15,6 +15,7 @@ process GENOME_MAP {
     """
     Rscript ${projectDir}/bin/plot_genome_map.R \
         --fasta "${genome}" \
+        --cds "${cds}" \
         --bed "${bed}" \
         --sample-id "${meta.sample_id}" \
         --organelle "${meta.organelle}" \
@@ -27,4 +28,5 @@ process GENOME_MAP {
         --plot-height ${params.plot_height} \
         --plot-dpi ${params.plot_dpi}
     """
+
 }
