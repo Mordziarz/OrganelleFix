@@ -8,9 +8,8 @@ process IR_BOUNDARIES {
     tuple val(meta), path(genome), path(cds), path(bed)
 
     output:
-    path "${meta.sample_id}_ir_boundaries.tsv",     emit: sample_tsv
-    path "${meta.sample_id}_ir_junction_genes.tsv", emit: junction_genes_tsv
-    path "${meta.sample_id}_ir_regions.bed",        emit: regions_bed
+    path "${meta.sample_id}_ir_boundaries.tsv", emit: sample_tsv
+    path "${meta.sample_id}_ir_regions.bed",    emit: regions_bed
 
     script:
     """
@@ -21,7 +20,6 @@ process IR_BOUNDARIES {
         --min-len ${params.ir_min_len} \
         --min-identity ${params.ir_min_identity} \
         --max-gap ${params.ir_max_gap} \
-        --junction-window ${params.ir_junction_window} \
         --threads ${task.cpus}
     """
 }
@@ -34,7 +32,6 @@ process IR_SUMMARY {
 
     input:
     path tsv_files
-    path junction_tsv_files
     path plot_colors_csv
     path samples_table_csv
 
@@ -47,7 +44,6 @@ process IR_SUMMARY {
     """
     Rscript ${projectDir}/bin/summarize_ir.R \
         --samples-table "${samples_table_csv}" \
-        --junction-window ${params.ir_junction_window} \
         --plot-colors "${plot_colors_csv}" \
         --plot-format "${params.plot_format}" \
         --plot-width ${params.plot_width} \

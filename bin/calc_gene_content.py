@@ -7,6 +7,58 @@ import sys
 from collections import Counter, defaultdict
 from Bio import SeqIO
 
+GENERIC_PLACEHOLDERS = {
+    "unnamed", "na", "none", ".", "gene", "cds", "trna", "rrna",
+    "exon", "intron", "misc_feature", "repeat_region", "source",
+    "region", "regulatory", "orf", "unknown",
+}
+
+SKIP_FEATURE_TYPES = {
+    "intron", "repeat_region", "misc_feature", "source", "region",
+    "regulatory", "ncrna", "origin", "rep_origin",
+}
+
+RRNA_ALIASES = {
+    "16s": ("rrn16", "rrn16"),
+    "16srrna": ("rrn16", "rrn16"),
+    "rrn16": ("rrn16", "rrn16"),
+    "rrn16s": ("rrn16", "rrn16"),
+    "rrs": ("rrn16", "rrn16"),
+    "23s": ("rrn23", "rrn23"),
+    "23srrna": ("rrn23", "rrn23"),
+    "rrn23": ("rrn23", "rrn23"),
+    "rrn23s": ("rrn23", "rrn23"),
+    "rrl": ("rrn23", "rrn23"),
+    "45s": ("rrn4.5", "rrn4.5"),
+    "4.5s": ("rrn4.5", "rrn4.5"),
+    "4.5srrna": ("rrn4.5", "rrn4.5"),
+    "45srrna": ("rrn4.5", "rrn4.5"),
+    "rrn4.5": ("rrn4.5", "rrn4.5"),
+    "rrn4.5s": ("rrn4.5", "rrn4.5"),
+    "rrn45": ("rrn4.5", "rrn4.5"),
+    "5s": ("rrn5", "rrn5"),
+    "5srrna": ("rrn5", "rrn5"),
+    "rrn5": ("rrn5", "rrn5"),
+    "rrn5s": ("rrn5", "rrn5"),
+    "rrf": ("rrn5", "rrn5"),
+    "18s": ("rrn18", "rrn18"),
+    "18srrna": ("rrn18", "rrn18"),
+    "rrn18": ("rrn18", "rrn18"),
+    "rrn18s": ("rrn18", "rrn18"),
+    "26s": ("rrn26", "rrn26"),
+    "26srrna": ("rrn26", "rrn26"),
+    "rrn26": ("rrn26", "rrn26"),
+    "rrn26s": ("rrn26", "rrn26"),
+}
+
+AA3_TO_AA1 = {
+    "ala": "A", "arg": "R", "asn": "N", "asp": "D", "cys": "C",
+    "gln": "Q", "glu": "E", "gly": "G", "his": "H", "ile": "I",
+    "leu": "L", "lys": "K", "met": "M", "fmet": "fM", "phe": "F",
+    "pro": "P", "ser": "S", "thr": "T", "trp": "W", "tyr": "Y",
+    "val": "V",
+}
+
 
 def parse_arguments():
     p = argparse.ArgumentParser(
@@ -21,16 +73,50 @@ def parse_arguments():
 
 def clean_gene_name(raw_name):
     name = raw_name.strip()
-    if not name or name.lower() in ("unnamed", "na", "none", "."):
-        return None, None
-    # Remove trailing copy / exon tags like _copy1, _exon2, _1, -copy2 while preserving tRNA anticodons (trnL-UAA)
-    name = re.sub(r"([_-](copy|exon|part)\d*)$", "", name, flags=re.IGNORECASE)
-    name = re.sub(r"(_\d+)$", "", name)
-    name = name.strip()
     if not name:
         return None, None
-    key = re.sub(r"[^a-zA-Z0-9-]", "", name).lower()
-    if not key:
+
+    # Strip gene= prefix if present
+    name = re.sub(r"^gene=", "", name, flags=re.IGNORECASE).strip()
+    # Remove trailing copy / exon / fragment suffixes while preserving tRNA anticodons (trnA-UGC)
+    name = re.sub(r"([_-](copy|exon|part|frag)\d*)$", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"(_\d+)$", "", name).strip()
+
+    low = name.lower()
+    if not low or low in GENERIC_PLACEHOLDERS:
+        return None, None
+
+    # Canonicalize rRNA synonyms (16S -> rrn16, 4.5S -> rrn4.5, etc.)
+    compact = re.sub(r"[^a-z0-9.]", "", low)
+    if compact in RRNA_ALIASES:
+        return RRNA_ALIASES[compact]
+
+    # Canonicalize tRNA-Pro / tRNA-Ala(UGC) -> trnP / trnA-UGC
+    m_trna = re.match(r"^trna[-_\s]*([a-z]{3,4})(?:[-_\s(]*([acgut]{3})\)?)?$", low)
+    if m_trna:
+        aa3 = m_trna.group(1)
+        anticodon = m_trna.group(2)
+        if aa3 in AA3_TO_AA1:
+            aa1 = AA3_TO_AA1[aa3]
+            if anticodon:
+                ac = anticodon.upper().replace("T", "U")
+                disp = f"trn{aa1}-{ac}"
+            else:
+                disp = f"trn{aa1}"
+            return disp.lower(), disp
+
+    # Standardize DNA anticodon T -> U in trnX-ACG style names
+    m_trn = re.match(r"^(trn[a-z]{1,2})[-_\s(]+([acgut]{3})\)?$", low)
+    if m_trn:
+        prefix = m_trn.group(1)
+        aa_part = prefix[3:]
+        aa_fmt = aa_part[0].upper() + aa_part[1:] if len(aa_part) == 1 else (aa_part[0].lower() + aa_part[1:].upper())
+        ac = m_trn.group(2).upper().replace("T", "U")
+        disp = f"trn{aa_fmt}-{ac}"
+        return disp.lower(), disp
+
+    key = re.sub(r"[^a-zA-Z0-9.-]", "", name).lower()
+    if not key or key in GENERIC_PLACEHOLDERS:
         return None, None
     return key, name
 
@@ -77,10 +163,69 @@ def functional_group(gene_key, feat_class, organelle):
     return "Other mito CDS"
 
 
+def merge_overlapping_spans(spans):
+    """Merge overlapping or identical (chrom, start, end, strand) intervals for the same gene."""
+    if not spans:
+        return []
+    by_cs = defaultdict(list)
+    for ch, s, e, st in spans:
+        by_cs[(ch, st)].append((s, e))
+
+    merged = []
+    for (ch, st), ivs in by_cs.items():
+        ivs.sort()
+        cur_s, cur_e = ivs[0]
+        for s, e in ivs[1:]:
+            if s <= cur_e:
+                cur_e = max(cur_e, e)
+            else:
+                merged.append((ch, cur_s, cur_e, st))
+                cur_s, cur_e = s, e
+        merged.append((ch, cur_s, cur_e, st))
+
+    merged.sort()
+    return merged
+
+
+def cluster_exons(exons, max_intron_gap):
+    """Cluster nearby exon fragments on the same (chrom, strand) into loci."""
+    by_cs = defaultdict(list)
+    for ch, es, ee, est, _ in exons:
+        by_cs[(ch, est)].append((es, ee))
+
+    copy_exon_counts = []
+    for _, ivs in by_cs.items():
+        ivs.sort()
+        # First deduplicate overlapping exon rows
+        dedup_ivs = []
+        cur_s, cur_e = ivs[0]
+        for s, e in ivs[1:]:
+            if s <= cur_e:
+                cur_e = max(cur_e, e)
+            else:
+                dedup_ivs.append((cur_s, cur_e))
+                cur_s, cur_e = s, e
+        dedup_ivs.append((cur_s, cur_e))
+
+        cur_end = dedup_ivs[0][1]
+        cur_cnt = 1
+        for es, ee in dedup_ivs[1:]:
+            if es - cur_end <= max_intron_gap:
+                cur_end = max(cur_end, ee)
+                cur_cnt += 1
+            else:
+                copy_exon_counts.append(cur_cnt)
+                cur_end = ee
+                cur_cnt = 1
+        copy_exon_counts.append(cur_cnt)
+
+    return copy_exon_counts
+
+
 def load_bed_gene_stats(bed_path, organelle):
     """Extract per-gene copy number, max exons, and max introns from 6-col BED."""
-    gene_spans = defaultdict(list)    # key -> list of (chr, start, end, strand)
-    exon_feats = defaultdict(list)    # key -> list of (chr, start, end, strand, ftype)
+    gene_spans = defaultdict(list)
+    exon_feats = defaultdict(list)
     display_votes = defaultdict(Counter)
 
     if os.path.exists(bed_path) and os.path.getsize(bed_path) > 0:
@@ -102,11 +247,14 @@ def load_bed_gene_stats(bed_path, organelle):
                 if end <= start:
                     continue
 
+                ftype = parts[4].strip().lower() if len(parts) >= 5 and parts[4].strip() else "gene"
+                if ftype in SKIP_FEATURE_TYPES:
+                    continue
+
                 key, disp = clean_gene_name(parts[3])
                 if key is None:
                     continue
 
-                ftype = parts[4].strip().lower() if len(parts) >= 5 and parts[4].strip() else "gene"
                 strand = parts[5].strip() if len(parts) >= 6 and parts[5].strip() in ("+", "-") else "+"
                 display_votes[key][disp] += 1
 
@@ -122,9 +270,9 @@ def load_bed_gene_stats(bed_path, organelle):
     results = {}
 
     for key in all_keys:
-        spans = sorted(set(gene_spans.get(key, [])))
+        spans = merge_overlapping_spans(gene_spans.get(key, []))
         exons_raw = exon_feats.get(key, [])
-        # Deduplicate exact exon coordinates
+
         exon_dedup = {}
         for ch, s, e, st, ft in exons_raw:
             ek = (ch, s, e, st)
@@ -136,9 +284,12 @@ def load_bed_gene_stats(bed_path, organelle):
         primary_ft = Counter(ft_votes).most_common(1)[0][0] if ft_votes else "gene"
         fclass = classify_feature(key, primary_ft)
 
-        copy_exon_counts = []
-        if spans:
-            # Match exons inside each annotated gene locus
+        # If a BED labeled split tRNA exons as 'gene' (no outer span), cluster tiny (<65 bp) same-strand pieces
+        if fclass == "tRNA" and spans and not exons and all((e - s) < 65 for _, s, e, _ in spans):
+            pseudo_exons = [(ch, s, e, st, "trna") for ch, s, e, st in spans]
+            copy_exon_counts = cluster_exons(pseudo_exons, min(3000, max_intron_gap))
+        elif spans:
+            copy_exon_counts = []
             matched_exon_idx = set()
             for ch, gs, ge, gst in spans:
                 ex_in = []
@@ -152,60 +303,30 @@ def load_bed_gene_stats(bed_path, organelle):
                         matched_exon_idx.add(idx)
                 copy_exon_counts.append(max(1, len(ex_in)))
 
-            # Count orphan exons outside any gene span as additional loci
             orphans = [exons[i] for i in range(len(exons)) if i not in matched_exon_idx]
             if orphans:
-                by_cs = defaultdict(list)
-                for ch, es, ee, est, _ in orphans:
-                    by_cs[(ch, est)].append((es, ee))
-                for _, ivs in by_cs.items():
-                    ivs.sort()
-                    cur_end = ivs[0][1]
-                    cur_cnt = 1
-                    for es, ee in ivs[1:]:
-                        if es - cur_end <= max_intron_gap:
-                            cur_end = max(cur_end, ee)
-                            cur_cnt += 1
-                        else:
-                            copy_exon_counts.append(cur_cnt)
-                            cur_end = ee
-                            cur_cnt = 1
-                    copy_exon_counts.append(cur_cnt)
+                copy_exon_counts.extend(cluster_exons(orphans, max_intron_gap))
         elif exons:
-            # BED has only CDS/tRNA/rRNA rows: cluster nearby exons on same chr+strand
-            by_cs = defaultdict(list)
-            for ch, es, ee, est, _ in exons:
-                by_cs[(ch, est)].append((es, ee))
-            for _, ivs in by_cs.items():
-                ivs.sort()
-                cur_end = ivs[0][1]
-                cur_cnt = 1
-                for es, ee in ivs[1:]:
-                    if es - cur_end <= max_intron_gap:
-                        cur_end = max(cur_end, ee)
-                        cur_cnt += 1
-                    else:
-                        copy_exon_counts.append(cur_cnt)
-                        cur_end = ee
-                        cur_cnt = 1
-                copy_exon_counts.append(cur_cnt)
+            copy_exon_counts = cluster_exons(exons, max_intron_gap)
+        else:
+            copy_exon_counts = []
 
         copy_count = len(copy_exon_counts)
         max_exons = max(copy_exon_counts) if copy_exon_counts else 0
         max_introns = max(0, max_exons - 1)
 
-        results[key] = {
-            "copy_count": copy_count,
-            "max_exons": max_exons,
-            "max_introns": max_introns,
-            "feature_class": fclass,
-        }
+        if copy_count > 0:
+            results[key] = {
+                "copy_count": copy_count,
+                "max_exons": max_exons,
+                "max_introns": max_introns,
+                "feature_class": fclass,
+            }
 
     return results, display_votes
 
 
 def supplement_from_cds(cds_path, results, display_votes):
-    """Fallback: ensure CDS genes present in cds.fasta are not missed if BED was partial."""
     if not os.path.exists(cds_path) or os.path.getsize(cds_path) == 0:
         return
     cds_counts = Counter()
@@ -261,7 +382,6 @@ def main():
         for k in all_keys
     }
 
-    # Sort genes cleanly by feature class, functional group, then name
     class_rank = {"CDS": 1, "rRNA": 2, "tRNA": 3}
     ordered_keys = sorted(
         all_keys,
@@ -314,7 +434,6 @@ def main():
         if has_any_intron:
             intron_matrix.append(intron_row)
 
-    # Per-sample summary table
     summary_rows = []
     for sid in args.samples:
         st_map = sample_stats[sid]

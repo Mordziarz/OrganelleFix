@@ -228,7 +228,6 @@ workflow {
         if ('ir' in selected_modules) {
             IR_SUMMARY(
                 IR_BOUNDARIES.out.sample_tsv.collect(),
-                IR_BOUNDARIES.out.junction_genes_tsv.collect(),
                 ch_plot_colors,
                 ch_samples_table
             )
