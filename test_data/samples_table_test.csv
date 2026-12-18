@@ -1,6 +1,6 @@
 sample_id,organelle,comparison_group,fasta_path,gbk_path,bed_path
-Marchantia_polymorhpa,plastome,Marchantia,,test_data/Marchantia_plastome.gb,
-Marchantia_polymorhpa,mitogenome,Marchantia,,test_data/Marchantia_mitogenome.gb,
+Marchantia_polymorpha,plastome,Marchantia,,test_data/Marchantia_plastome.gb,
+Marchantia_polymorpha,mitogenome,Marchantia,,test_data/Marchantia_mitogenome.gb,
 Riccia_fluitans,plastome,Riccia,,test_data/Riccia_fluitans_chloroplast.gb,
 Riccia_fluitans,mitogenome,Riccia,,test_data/Riccia_fluitans_mitochondrion.gb,
 Riccia_beyrichiana,plastome,Riccia,,test_data/Riccia_beyrichiana_chloroplast.gb,
