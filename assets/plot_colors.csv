@@ -64,3 +64,5 @@ gene_content,1,#4E79A7
 gene_content,2,#F28E2B
 gene_content,3+,#D55E00
 gene_content,absent,#E5E5E5
+rscu,Mitogenome,#00CD00
+rscu,Plastome,#FFA500

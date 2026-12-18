@@ -205,7 +205,8 @@ workflow {
                 tuple(sorted.collect { it[0] }, sorted.collect { it[1] })
             }
 
-        RSCU_ANALYSIS(ch_all_cds)
+        RSCU_ANALYSIS(ch_all_cds, ch_plot_colors)
+
     }
 
     if ('transgenomes' in selected_modules) {

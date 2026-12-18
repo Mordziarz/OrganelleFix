@@ -4,6 +4,7 @@ process RSCU_ANALYSIS {
 
     input:
     tuple val(sample_ids), path(cds_files)
+    path plot_colors_csv
 
     output:
     path "combined_cds.fasta",                        emit: combined_fasta
@@ -14,19 +15,23 @@ process RSCU_ANALYSIS {
     path "rscu_heatmap_plastome.*",           optional: true, emit: heatmap_plastome
     path "rscu_heatmap_mitogenome.*",         optional: true, emit: heatmap_mitogenome
     path "rscu_histogram_*.*",                optional: true, emit: histograms
+    path "rscu_paired_histogram_*.*",         optional: true, emit: paired_histograms
 
     script:
-    def ids_str   = (sample_ids instanceof Collection) ? sample_ids.join(',') : sample_ids
-    def files_str = (cds_files instanceof Collection)  ? cds_files.join(',')  : cds_files
-    def hm_color  = params.containsKey('rscu_heatmap_color') ? params.rscu_heatmap_color : 'red_blue'
+    def ids_str      = (sample_ids instanceof Collection) ? sample_ids.join(',') : sample_ids
+    def files_str    = (cds_files instanceof Collection)  ? cds_files.join(',')  : cds_files
+    def hm_color     = params.containsKey('rscu_heatmap_color') ? params.rscu_heatmap_color : 'red_blue'
+    def mito_col_arg = (params.containsKey('rscu_mito_color') && params.rscu_mito_color) ? "--mito-color \"${params.rscu_mito_color}\"" : ""
+    def pt_col_arg   = (params.containsKey('rscu_plastome_color') && params.rscu_plastome_color) ? "--plastome-color \"${params.rscu_plastome_color}\"" : ""
     """
     Rscript ${projectDir}/bin/run_rscu.R \
         --samples "${ids_str}" \
         --cds-files "${files_str}" \
         --heatmap-color "${hm_color}" \
+        --plot-colors "${plot_colors_csv}" \
         --plot-format "${params.plot_format}" \
         --plot-width ${params.plot_width} \
         --plot-height ${params.plot_height} \
-        --plot-dpi ${params.plot_dpi}
+        --plot-dpi ${params.plot_dpi} ${mito_col_arg} ${pt_col_arg}
     """
 }
