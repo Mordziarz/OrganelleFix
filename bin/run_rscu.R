@@ -102,7 +102,7 @@ rscu_res_mitogenome <- rscu_res_global %>% filter(grepl("_mitogenome$", Species,
 rscu_res_plastome$Species   <- sub("_plastome$", "", rscu_res_plastome$Species, ignore.case = TRUE)
 rscu_res_mitogenome$Species <- sub("_mitogenome$", "", rscu_res_mitogenome$Species, ignore.case = TRUE)
 
-hm_width  <- max(plot_width, 12)
+hm_width  <- max(plot_width, 14)
 hm_height <- max(plot_height, 7)
 
 if (nrow(rscu_res_plastome) > 0L && length(unique(rscu_res_plastome$Species)) >= 2L) {
