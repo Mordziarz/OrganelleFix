@@ -24,7 +24,7 @@ A modular Nextflow DSL2 pipeline for quality control, standardization, circular 
   12. `phylogeny` — Concatenated CDS maximum-likelihood phylogenetics (MAFFT + IQ-TREE)
   13. `transgenomes` — Intracellular DNA transfer detection between mitogenome and plastome (`transgenomes`)
 - **Group-Level Statistics (`comparison_group`)**: Automatically runs Wilcoxon rank-sum (2 groups) or Kruskal–Wallis (3+ groups) tests in `SSR`, `REPEATS`, `KAKS`, and `IR`, and stratifies visualizations in `PHYLOGENY`, `GENE_CONTENT`, and `CODON_BIAS`.
-- **Reproducible & Resource-Safe Execution**: Containerized (`docker`, `singularity`, `conda`), cgroup-aware dynamic CPU/RAM capping (50% host limit, `queueSize <= 4`), customizable plot formats (`pdf`, `png`, `svg`), and central color palettes (`assets/plot_colors.csv`).
+- **Reproducible & Resource-Safe Execution**: Containerized (`docker`), cgroup-aware dynamic CPU/RAM capping (50% host limit, `queueSize <= 4`), customizable plot formats (`pdf`, `png`, `svg`), and central color palettes (`assets/plot_colors.csv`).
 
 ---
 
