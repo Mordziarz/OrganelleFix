@@ -57,8 +57,8 @@ if (length(sample_names) != length(cds_files) || length(sample_names) == 0L) {
 }
 
 default_rscu_colors <- c(
-  "Mitogenome" = "#00CD00",
-  "Plastome"   = "#FFA500"
+  "Mitogenome" = "green3",
+  "Plastome"   = "orange1"
 )
 rscu_cols <- load_module_colors(plot_colors, "rscu", default_rscu_colors)
 if (!is.null(mito_color_arg) && nzchar(trimws(mito_color_arg)) && tolower(trimws(mito_color_arg)) != "null") {
@@ -111,8 +111,7 @@ if (nrow(rscu_res_plastome) > 0L && length(unique(rscu_res_plastome$Species)) >=
     heatmap_RSCU(get_RSCU_out = rscu_res_plastome, select = "heatmap", heatmap_color = heatmap_color)
   }, error = function(e) {
     warning("Plastome heatmap skipped: ", e$message)
-  })
-  dev.off()
+  }, finally = dev.off())
 }
 
 if (nrow(rscu_res_mitogenome) > 0L && length(unique(rscu_res_mitogenome$Species)) >= 2L) {
@@ -121,8 +120,7 @@ if (nrow(rscu_res_mitogenome) > 0L && length(unique(rscu_res_mitogenome$Species)
     heatmap_RSCU(get_RSCU_out = rscu_res_mitogenome, select = "heatmap", heatmap_color = heatmap_color)
   }, error = function(e) {
     warning("Mitogenome heatmap skipped: ", e$message)
-  })
-  dev.off()
+  }, finally = dev.off())
 }
 
 # Individual per-genome RSCU histograms
@@ -147,8 +145,7 @@ for (i in seq_along(sample_names)) {
     if (file.exists(single_fasta)) file.remove(single_fasta)
   }, error = function(e) {
     warning("Could not generate histogram for sample ", s_name, ": ", e$message)
-  })
-  dev.off()
+  }, finally = dev.off())
 }
 
 # Paired Mitogenome vs. Plastome RSCU histograms (for samples having both organelles)
@@ -170,24 +167,15 @@ for (sid in paired_ids) {
     pair_res <- rscu_res_global %>% filter(Species %in% c(mt_lbl, pt_lbl))
     pair_res$Species <- ifelse(pair_res$Species == mt_lbl, "Mitogenome", "Plastome")
 
-    p_pair <- histogram_RSCU(get_RSCU_out = pair_res, title = "")
+    p_pair <- suppressMessages(
+      histogram_RSCU(get_RSCU_out = pair_res, title = "") +
+        scale_fill_manual(values = pair_cols)
+    )
     if (!is.null(p_pair)) {
-      sc_fill  <- scale_fill_manual(values = pair_cols)
-      sc_color <- scale_color_manual(values = pair_cols)
-      p_pair <- suppressMessages(
-        if (inherits(p_pair, "patchwork")) {
-          p_pair & sc_fill & sc_color
-        } else {
-          p_pair + sc_fill + sc_color
-        }
-      )
-      save_custom_plot(
-        p_pair,
-        paste0("rscu_paired_histogram_", sid),
-        plot_format,
-        pair_width,
-        pair_height,
-        plot_dpi
+      open_plot_device(paste0("rscu_paired_histogram_", sid), plot_format, pair_width, pair_height, plot_dpi)
+      tryCatch(
+        print(p_pair),
+        finally = dev.off()
       )
     }
   }, error = function(e) {
