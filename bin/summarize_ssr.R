@@ -96,7 +96,7 @@ if (length(valid_groups) >= 2L && nrow(per_sample_dt) >= 4L) {
     n_samples   = .N,
     mean_ssrs   = round(mean(Total_SSRs), 2),
     sd_ssrs     = round(sd(Total_SSRs), 2),
-    median_ssrs = median(Total_SSRs)
+    median_ssrs = median(as.numeric(Total_SSRs))
   ), by = Comparison_Group]
 
   test_res <- tryCatch({

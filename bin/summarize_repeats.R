@@ -102,7 +102,7 @@ if (length(valid_groups) >= 2L && nrow(per_sample_dt) >= 4L) {
     n_samples      = .N,
     mean_repeats   = round(mean(Total_Repeats), 2),
     sd_repeats     = round(sd(Total_Repeats), 2),
-    median_repeats = median(Total_Repeats)
+    median_repeats = median(as.numerics(Total_Repeats))
   ), by = Comparison_Group]
 
   test_res <- tryCatch({
