@@ -10,7 +10,7 @@ A modular Nextflow DSL2 pipeline for quality control, standardization, circular 
 - **Circular Genome Orientation (`ORIENT_GENOME`)**: Optional, organelle-specific circular rotation and reverse-complementation relative to a chosen reference (`--orient_ref_plastome`, `--orient_ref_mitogenome`), automatically recalculating BED coordinates and strands.
 - **Sequence-Based Gene & Intron Reconciliation (`GENE_CONTENT`)**: Performs 3-stage BLASTN reconciliation across samples to resolve bare tRNA names (`trnG`, `trnI`, `trnL`, `trnV` → `trnX-NNN`), match orphan/synonym CDS & rRNA loci, and recover unannotated introns in unsplit single-block BED spans, logging every action in `*_gene_reconciliation.tsv`.
 - **13 Selectable Analytical Modules**:
-  1. `qc` — Automated genome and CDS quality control (`PASS` / `WARN` / `FAIL`)
+  1. `qc` — Automated genome and CDS quality control (`OK` / `INFO` / `WARNING` / `ERROR` / `ABSENT` CDS statuses and curation report)
   2. `map` — Publication-ready circular genome maps (`circlize`) per genome
   3. `ir` — Plastome quadripartite structure (`LSC`/`IRb`/`SSC`/`IRa`) and `JLB`/`JSB`/`JSA`/`JLA` boundary schematics
   4. `gene_content` — Pan-organelle gene copy-number and intron-count matrices, sequence reconciliation log, and heatmaps
@@ -21,7 +21,7 @@ A modular Nextflow DSL2 pipeline for quality control, standardization, circular 
   9. `repeats` — Dispersed repeat detection (Forward, Reverse, Complement, Palindromic) with vectorized low-complexity/SSR filtering + plastome IR region-pair distribution
   10. `pi` — Per-gene nucleotide diversity ($\pi$, $S$, PIS, $\theta_W$) with intra-gene sliding windows
   11. `kaks` — Pairwise $K_a/K_s$ selection analysis by gene and functional category
-  12. `phylogeny` — Concatenated CDS maximum-likelihood phylogenetics (MAFFT + IQ-TREE)
+  12. `phylogeny` — Codon-aware concatenated CDS maximum-likelihood phylogenetics (MAFFT + IQ-TREE) with NEXUS gene partitions
   13. `transgenomes` — Intracellular DNA transfer detection between mitogenome and plastome (`transgenomes`)
 - **Group-Level Statistics (`comparison_group`)**: Automatically runs Wilcoxon rank-sum (2 groups) or Kruskal–Wallis (3+ groups) tests in `SSR`, `REPEATS`, `KAKS`, and `IR`, and stratifies visualizations in `PHYLOGENY`, `GENE_CONTENT`, and `CODON_BIAS`.
 - **Reproducible & Resource-Safe Execution**: Containerized (`docker`), cgroup-aware dynamic CPU/RAM capping (50% host limit, `queueSize <= 4`), customizable plot formats (`pdf`, `png`, `svg`), and central color palettes (`assets/plot_colors.csv`).
@@ -31,6 +31,12 @@ A modular Nextflow DSL2 pipeline for quality control, standardization, circular 
 ## Requirements & Installation
 
 1. **Nextflow** (`>= 24.04.4`, recommended via Conda/Mamba):
+  
+  ```bash
+   conda create -n nf-env -c bioconda -c conda-forge nextflow=24.04.4
+   conda activate nf-env
+  ```
+
    ```bash
    export NXF_VER=24.04.4
    ```
@@ -164,6 +170,7 @@ nextflow run mordziarz/OrganelleFix \
 | `--ir_min_len` | `5000` | Minimum inverted repeat arm length (bp). |
 | `--ir_min_identity` | `95.0` | Minimum percent identity between IR arms. |
 | `--ir_max_gap` | `500` | Maximum gap (bp) allowed when chaining split IR HSPs. |
+| `--ir_junction_window` | `3000` | Window ($\pm$ bp) around `JLB`/`JSB`/`JSA`/`JLA` junctions |
 | `--synteny_min_len` | `500` | Minimum syntenic BLASTN block length (bp). |
 | `--synteny_min_identity` | `80.0` | Minimum syntenic block identity (%). |
 | `--synteny_evalue` | `1e-10` | BLASTN E-value threshold for synteny blocks. |
@@ -191,6 +198,7 @@ nextflow run mordziarz/OrganelleFix \
 | `--outgroup_plastome` / `--outgroup_mitogenome` | `null` | Outgroup `sample_id` for rooting the IQ-TREE phylogeny. |
 | `--iqtree_model` / `--iqtree_bootstrap` | `MFP` / `1000` | Substitution model selection and ultrafast bootstrap replicates. |
 | `--phylo_min_occupancy` | `1.0` | Minimum fraction of samples sharing a gene (`0–1`) for phylogenetic concatenation. |
+| `--phylo_partitioned` | `false` | Pass `*_partitions.nex` (`-p`) to IQ-TREE for gene-partitioned phylogenetic inference. |
 | `--plot_colors` | `assets/plot_colors.csv` | Custom module/category color palette CSV. |
 | `--plot_format` | `pdf` | Output figure format: `pdf`, `png`, or `svg`. |
 | `--plot_width` / `--plot_height` / `--plot_dpi` | `10` / `6` / `300` | Base figure dimensions (inches) and raster resolution (DPI). |
@@ -217,11 +225,11 @@ results/
 │   ├── plastome/                 # One circular circlize map per plastome
 │   └── mitogenome/               # One circular circlize map per mitogenome
 ├── ir_boundaries/
-│   ├── per_sample/               # Per-sample IR TSVs & *_ir_regions.bed
+│   ├── per_sample/               # Per-sample IR TSVs, *_ir_junction_genes.tsv & *_ir_regions.bed
 │   └── summary/                  # Structure, proportion & JLB/JSB/JSA/JLA plots + group stats
 ├── kaks/                         # Ka, Ks, Ka/Ks tables, plots & group stats
 ├── oriented_genomes/             # Present when --orient_ref_* is set (rotated FASTA, BED, reports)
-├── phylogeny/                    # Concatenated alignments, IQ-TREE outputs & tree plots
+├── phylogeny/                    # Supermatrix FASTA, *_partitions.nex, IQ-TREE outputs & tree plots
 ├── pi_diversity/
 │   ├── plastome/                 # Per-gene Pi tables, overview & per_gene_sliding_windows/
 │   └── mitogenome/
@@ -248,7 +256,7 @@ results/
 
 ### 1. Quality Control (`qc`)
 
-Validates assembly size, GC content, ambiguous base (`N`) fraction, and CDS translation integrity (start/stop codons and absence of internal stop codons under NCBI table 11 for plastomes and table 1 for plant mitogenomes), assigning a `PASS`, `WARN`, or `FAIL` status per genome.
+Validates assembly size, GC content, ambiguous base (`N`) fraction, BED coordinate validity, and CDS translation integrity (start/stop codons and absence of internal stop codons under NCBI table 11 for plastomes and table 1 for plant mitogenomes). Across multi-sample cohorts, `QC_SUMMARY` also flags ortholog length outliers and missing core genes, assigning per-gene CDS statuses (`OK`, `INFO`, `WARNING`, `ERROR`, `ABSENT`) and issue severities (`ERROR`, `WARNING`, `INFO`) in the curation report.
 
 ![qc_summary](plots/mitogenome_qc_gene_status_heatmap.png)
 
@@ -285,7 +293,7 @@ Constructs pan-organelle gene copy-number (`*_gene_copy_matrix.tsv`) and intron-
 
 ### 5. Synteny & Structural Rearrangements (`synteny`)
 
-Computes pairwise BLASTN synteny blocks (best used together with `--orient_ref_plastome` and `--orient_ref_mitogenome`), outputting stacked collinearity ribbon plots and pairwise dotplots highlighting collinear (`+`) versus inverted (`−`) blocks.
+Computes pairwise BLASTN synteny blocks (best used together with `--orient_ref_plastome` and `--orient_ref_mitogenome`). To prevent redundant cross-alignments from duplicated regions (such as plastome `IRb`/`IRa`) from inflating rearrangement counts, hits undergo greedy 1-to-1 block filtering (maximum 20% arm overlap) for stacked adjacent-genome ribbon plots and summary metrics (`*_synteny_summary.tsv`), while all unfiltered BLASTN hits are retained for faceted pairwise dotplots (all-vs-all for $\le 8$ genomes; adjacent pairs for larger cohorts).
 
 ---
 
@@ -327,10 +335,10 @@ Detects mono- to hexanucleotide microsatellites with gene/intergenic context, pe
 
 | ID | Class | Base | Start | End | Len | Count | SSR | Gene_Context | Species |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- | :--- |
-| JF729200.1 | Tetra | TTCT | 2934 | 2945 | 12 | 3 | TTCTTTCTTTCT | Intergenic (Start - rrn26) | Arabidopsis_thaliana_1_mitogenome |
-| JF729200.1 | Penta | CATTC | 3007 | 3021 | 15 | 3 | CATTCCATTCCATTC | Intergenic (Start - rrn26) | Arabidopsis_thaliana_1_mitogenome |
-| JF729200.1 | Tri | GAA | 8507 | 8521 | 15 | 5 | GAAGAAGAAGAAGAA | Intergenic (Start - rrn26) | Arabidopsis_thaliana_1_mitogenome |
-| JF729200.1 | Tetra | AATG | 26935 | 26946 | 12 | 3 | AATGAATGAATG | rps3 | Arabidopsis_thaliana_1_mitogenome |
+| Arabidopsis_thaliana_mitogenome | Tetra | TTCT | 2934 | 2945 | 12 | 3 | TTCTTTCTTTCT | Intergenic (Start - rrn26) | Arabidopsis_thaliana |
+| Arabidopsis_thaliana_mitogenome | Penta | CATTC | 3007 | 3021 | 15 | 3 | CATTCCATTCCATTC | Intergenic (Start - rrn26) | Arabidopsis_thaliana |
+| Arabidopsis_thaliana_mitogenome | Tri | GAA | 8507 | 8521 | 15 | 5 | GAAGAAGAAGAAGAA | Intergenic (Start - rrn26) | Arabidopsis_thaliana |
+| Arabidopsis_thaliana_mitogenome | Tetra | AATG | 26935 | 26946 | 12 | 3 | AATGAATGAATG | rps3 (CDS) | Arabidopsis_thaliana |
 
 ![ssr_1](plots/plastome_ssr_counts.png)
 
@@ -344,9 +352,10 @@ Identifies Forward, Reverse, Complement, and Palindromic repeats with genomic co
 
 | Sequence | Type | Orientation | Start1 | End1 | Start2 | End2 | Length | Identity | Mismatches | GapOpens | Gap | Evalue | BitScore | Context1 | Context2 | Species |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| JF729200.1 | Forward | Direct | 5508 | 5541 | 171706 | 171739 | 34 | 91.176 | 3 | 0 | 166164 | 0.007 | 44.1 | Intergenic (Start - rrn26) | Intergenic (nad4 - atp4) | Arabidopsis_thaliana_1_mitogenome |
-| JF729200.1 | Forward | Direct | 7557 | 7596 | 35251 | 35287 | 40 | 92.5 | 0 | 1 | 27654 | 2.92e-05 | 52 | Intergenic (Start - rrn26) | Intergenic (ccmB - cox2) | Arabidopsis_thaliana_1_mitogenome |
-| JF729200.1 | Forward | Direct | 7867 | 7896 | 122376 | 122405 | 30 | 100 | 0 | 0 | 114479 | 1.2e-07 | 60 | Intergenic (Start - rrn26) | Intergenic (tRNA-Ser - tRNA-Ile) | Arabidopsis_thaliana_1_mitogenome |
+| Arabidopsis_thaliana_mitogenome | Forward | Direct | 5508 | 5541 | 171706 | 171739 | 34 | 91.176 | 3 | 0 | 166164 | 0.007 | 44.1 | Intergenic (Start - rrn26) | Intergenic (nad4 - atp4) | Arabidopsis_thaliana |
+| Arabidopsis_thaliana_mitogenome | Forward | Direct | 7557 | 7596 | 35251 | 35287 | 40 | 92.5 | 0 | 1 | 27654 | 2.92e-05 | 52 | Intergenic (Start - rrn26) | Intergenic (ccmB - cox2) | Arabidopsis_thaliana |
+| Arabidopsis_thaliana_mitogenome | Forward | Direct | 7867 | 7896 | 122376 | 122405 | 30 | 100 | 0 | 0 | 114479 | 1.2e-07 | 60 | Intergenic (Start - rrn26) | Intergenic (trnS - trnI) | Arabidopsis_thaliana |
+
 
 ![repeat1](plots/plastome_repeats_counts.png)
 
@@ -356,7 +365,7 @@ Identifies Forward, Reverse, Complement, and Palindromic repeats with genomic co
 
 ### 10. Per-Gene Nucleotide Diversity ($\pi$) (`pi`)
 
-Aligns shared CDS (codon-aware alignment via MAFFT), calculates per-gene $\pi$, segregating sites ($S$), parsimony-informative sites (PIS), and Watterson's $\theta_W$, and profiles intra-gene diversity via sliding windows (faceted overview + individual plot per gene in `per_gene_sliding_windows/`).
+Aligns shared CDS (codon-aware alignment via MAFFT with nucleotide fallback), calculates per-gene pairwise-deletion $\pi$, complete-deletion $\pi$ (`pi_complete`), segregating sites ($S$), parsimony-informative sites (PIS), and gap-adjusted Watterson's $\theta_W$, flags divergence hotspots ($\pi > \text{mean} + 1\text{ SD}$ in `*_pi_hotspots.tsv`), and profiles intra-gene diversity via sliding windows (faceted overview + individual plot per gene in `per_gene_sliding_windows/`).
 
 ![pi_sliding_window_per_gene](plots/plastome_psab_pi_sliding_window.png)
 
@@ -368,9 +377,10 @@ Computes pairwise $K_a$, $K_s$, and $K_a/K_s$ across shared CDS relative to the 
 
 | gene | parameter | Functional_Category | Rorippa_indica | Descurainia_sophia | Capsella_bursa_pastoris | Brassica_rapa_purpuraria | Crucihimalaya_lasiocarpa | Arabidopsis_thaliana |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| accd | Ka | Other genes | 0.00076 | 0.02385 | 0.03664 | 0.00076 | 0.02924 | 0.0348 |
-| accd | Ks | Other genes | 0 | 0.04075 | 0.07885 | 0 | 0.03537 | 0.0719 |
-| accd | Ka/Ks | Other genes | 0 | 0.5852 | 0.4647 | 0 | 0.8267 | 0.4841 |
+| accd | Ka | Other plastid CDS | 0.00076 | 0.02385 | 0.03664 | 0.00076 | 0.02924 | 0.0348 |
+| accd | Ks | Other plastid CDS | 0 | 0.04075 | 0.07885 | 0 | 0.03537 | 0.0719 |
+| accd | Ka/Ks | Other plastid CDS | NA | 0.5852 | 0.4647 | NA | 0.8267 | 0.4841 |
+
 
 ![pA](plots/mitogenome_kaks_density.png)
 
@@ -384,7 +394,8 @@ Computes pairwise $K_a$, $K_s$, and $K_a/K_s$ across shared CDS relative to the 
 
 ### 12. Phylogenetic Tree (`phylogeny`)
 
-Builds concatenated CDS alignments (MAFFT) and maximum-likelihood phylogenies (IQ-TREE with `ModelFinder` and ultrafast bootstrap), with optional outgroup rooting and `comparison_group` tip annotation.
+Builds codon-aware concatenated CDS supermatrices (MAFFT) with NEXUS gene partition files (`*_partitions.nex`) and infers maximum-likelihood phylogenies using IQ-TREE (`ModelFinder` and ultrafast bootstrap for $\ge 4$ taxa; ML tree without UFBoot for 3 taxa). Supports optional gene-partitioned inference (`--phylo_partitioned`), outgroup rooting, and `comparison_group` tip annotation via `ggtree`.
+
 
 ![tree](plots/plastome_phylogeny_tree.png)
 
@@ -414,6 +425,10 @@ If you use **OrganelleFix** in your research, please cite the underlying tools a
 - **Workflow:** Nextflow ([10.1038/nbt.3820](https://doi.org/10.1038/nbt.3820))
 - **RSCU Analysis:** RSCUcaller ([10.1186/s12859-025-06166-5](https://doi.org/10.1186/s12859-025-06166-5))
 - **Transfer Analysis:** transgenomes ([10.1007/s10265-026-01709-0](https://doi.org/10.1007/s10265-026-01709-0))
+- **BLAST Wrapper for Transfers:** metablastr ([10.1007/978-1-0716-1134-0_1](https://doi.org/10.1007/978-1-0716-1134-0_1))
+- **Ka/Ks Calculation:** seqinr ([10.1007/978-3-540-35306-5_10](https://doi.org/10.1007/978-3-540-35306-5_10))
+- **Tree Visualization:** ggtree ([10.1111/2041-210X.12628](https://doi.org/10.1111/2041-210X.12628))
+- **Sequence Manipulation (R):** Biostrings ([10.18129/B9.bioc.Biostrings](https://doi.org/10.18129/B9.bioc.Biostrings))
 - **Phylogenetic Analysis:** IQ-TREE ([10.1093/molbev/msag117](https://doi.org/10.1093/molbev/msag117))
 - **Multiple Sequence Alignment:** MAFFT ([10.1093/nar/gkf436](https://doi.org/10.1093/nar/gkf436))
 - **Sequence Similarity (Orientation, IR, Repeats, Synteny, Reconciliation):** BLAST+ ([10.1186/1471-2105-10-421](https://doi.org/10.1186/1471-2105-10-421))
