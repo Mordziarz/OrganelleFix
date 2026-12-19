@@ -28,6 +28,7 @@ cds_arg       <- parse_arg("--cds_files")
 reference_arg <- parse_arg("--reference", "auto")
 genetic_code  <- as.integer(parse_arg("--genetic-code", "11"))
 num_threads   <- max(1L, as.integer(parse_arg("--threads", "1")))
+min_codons    <- max(3L, as.integer(parse_arg("--min-codons", "10")))
 
 if (is.null(organelle) || is.null(samples_arg) || is.null(cds_arg)) {
   stop("Missing required arguments: --organelle, --samples, or --cds_files", call. = FALSE)
@@ -41,37 +42,59 @@ if (length(samples) != length(cds_files) || length(samples) < 2L) {
 }
 
 if (is.null(reference_arg) || !nzchar(reference_arg) ||
-    tolower(reference_arg) %in% c("null", "auto") ||
-    !(reference_arg %in% samples)) {
+    tolower(reference_arg) %in% c("null", "auto")) {
   ref_sample <- samples[1L]
-  cat(sprintf("[KAKS] No matching reference specified; using first sample as reference: %s\n", ref_sample))
+  cat(sprintf("[KAKS] No reference specified; using first sample as reference: %s\n", ref_sample))
+} else if (!(reference_arg %in% samples)) {
+  stop(sprintf("Specified --reference '%s' not found among samples: %s",
+               reference_arg, paste(samples, collapse = ", ")), call. = FALSE)
 } else {
   ref_sample <- reference_arg
 }
 
-cat(sprintf("[KAKS] Organelle: %s | samples: %d | ref: %s | genetic_code: %d | threads: %d\n",
-            organelle, length(samples), ref_sample, genetic_code, num_threads))
+if (!(genetic_code %in% c(1L, 11L))) {
+  warning("seqinr::kaks() assumes standard codon degeneracy (tables 1/11); results for genetic_code=",
+          genetic_code, " should be interpreted with caution.")
+}
+
+cat(sprintf("[KAKS] Organelle: %s | samples: %d | ref: %s | genetic_code: %d | min_codons: %d\n",
+            organelle, length(samples), ref_sample, genetic_code, min_codons))
 
 normalize_name <- function(header) {
   header_clean <- gsub("^>", "", header)
   if (grepl("gene=", header_clean, ignore.case = TRUE)) {
-    m <- sub(".*gene=([^[:space:]]+).*", "\\1", header_clean, ignore.case = TRUE)
+    m <- sub(".*gene=([^[:space:];|\\]\\)]+).*", "\\1", header_clean, ignore.case = TRUE)
     return(tolower(gsub("[^a-zA-Z0-9]", "", m)))
   }
 
-  parts <- unlist(strsplit(header_clean, "[_[:space:]\\[\\]()]+"))
+  parts <- unlist(strsplit(header_clean, "[_[:space:]\\[\\]():|;]+"))
   parts <- parts[parts != ""]
-  known_patterns <- c("nad", "cox", "cob", "atp", "psa", "psb", "pet", "rpo",
-                      "rps", "rpl", "rrn", "trn", "ccm", "sdh", "matr", "matk",
-                      "ycf", "rbcl", "accd", "cema", "ccsa", "ndh", "clpp", "mttb",
-                      "pafi", "pafii", "pbf1")
+
+  gene_regex <- paste0(
+    "^(",
+    "nad[0-9a-z]{1,2}|cox[0-9]{1,2}|cob|cytb|atp[0-9a-z]{1,2}|",
+    "psa[a-z0-9]{1,2}|psb[a-z0-9]{1,2}|pet[a-z0-9]{1,2}|rpo[a-z0-9]{1,2}|",
+    "rps[0-9]{1,2}[a-z]?|rpl[0-9]{1,2}[a-z]?|ccm[a-z0-9]{1,3}|sdh[0-9a-z]{1,2}|",
+    "ycf[0-9]{1,2}|ndh[a-z0-9]{1,2}|chl[a-z]|cys[a-z]|",
+    "rbcl|accd|cema|ccsa|clpp1?|mttb|tatc|matk|matr|infa|tufa|lhba|pafi|pafii|pbf1|rtl|",
+    "orf[0-9]+[a-z]?",
+    ")$"
+  )
+
   for (p in parts) {
-    p_lower <- tolower(p)
-    for (kp in known_patterns) {
-      if (grepl(kp, p_lower)) return(gsub("[^a-zA-Z0-9]", "", p_lower))
+    p_clean <- tolower(gsub("[^a-zA-Z0-9]", "", p))
+    if (nzchar(p_clean) && grepl(gene_regex, p_clean)) {
+      return(p_clean)
     }
   }
-  if (length(parts) > 0L) return(tolower(gsub("[^a-zA-Z0-9]", "", parts[length(parts)])))
+
+  for (p in rev(parts)) {
+    p_clean <- tolower(gsub("[^a-zA-Z0-9]", "", p))
+    if (nzchar(p_clean) && !(p_clean %in% c("cds", "plastome", "mitogenome", "gene")) &&
+        !grepl("^[0-9]+$", p_clean)) {
+      return(p_clean)
+    }
+  }
   "unnamed"
 }
 
@@ -81,7 +104,11 @@ prepare_coding_seq <- function(dna_seq, code) {
   if (n < 6L || (n %% 3L != 0L)) return(NULL)
 
   last_codon <- substr(dna_seq, n - 2L, n)
-  if (last_codon %in% c("TAA", "TAG", "TGA")) {
+  last_aa <- suppressWarnings(tryCatch(
+    seqinr::translate(seqinr::s2c(last_codon), numcode = code, ambiguous = TRUE),
+    error = function(e) NULL
+  ))
+  if (!is.null(last_aa) && identical(last_aa[1L], "*")) {
     dna_seq <- substr(dna_seq, 1L, n - 3L)
   }
   if (nchar(dna_seq) < 3L) return(NULL)
@@ -95,17 +122,17 @@ prepare_coding_seq <- function(dna_seq, code) {
   list(dna = dna_seq, aa = paste(aa_vec, collapse = ""), len = nchar(dna_seq))
 }
 
-codon_align_pair <- function(ref_entry, qry_entry, ref_name, qry_name, threads = 1L) {
+codon_align_pair <- function(ref_entry, qry_entry, min_shared_codons = 10L) {
   tmp_aa  <- tempfile(fileext = ".faa")
   tmp_aln <- paste0(tmp_aa, ".aln")
   tmp_dna <- paste0(tmp_aa, ".codon.fna")
   on.exit(unlink(c(tmp_aa, tmp_aln, tmp_dna)), add = TRUE)
 
-  writeLines(c(paste0(">", ref_name), ref_entry$aa, paste0(">", qry_name), qry_entry$aa), tmp_aa)
+  writeLines(c(">REF", ref_entry$aa, ">QRY", qry_entry$aa), tmp_aa)
 
   status <- system2(
     "mafft",
-    args = c("--auto", "--quiet", "--thread", as.character(threads), tmp_aa),
+    args = c("--auto", "--quiet", "--thread", "1", tmp_aa),
     stdout = tmp_aln,
     stderr = FALSE
   )
@@ -122,7 +149,7 @@ codon_align_pair <- function(ref_entry, qry_entry, ref_name, qry_name, threads =
     read.fasta(tmp_aln, seqtype = "AA", as.string = TRUE, forceDNAtolower = FALSE),
     error = function(e) NULL
   )
-  if (is.null(aln_aa) || !(ref_name %in% names(aln_aa)) || !(qry_name %in% names(aln_aa))) {
+  if (is.null(aln_aa) || !("REF" %in% names(aln_aa)) || !("QRY" %in% names(aln_aa))) {
     return(NULL)
   }
 
@@ -142,16 +169,21 @@ codon_align_pair <- function(ref_entry, qry_entry, ref_name, qry_name, threads =
         c_idx <- c_idx + 1L
       }
     }
-    paste(out, collapse = "")
+    out
   }
 
-  ref_dna_aln <- back_translate(aln_aa[[ref_name]], ref_entry$dna)
-  qry_dna_aln <- back_translate(aln_aa[[qry_name]], qry_entry$dna)
-  if (is.null(ref_dna_aln) || is.null(qry_dna_aln) || nchar(ref_dna_aln) != nchar(qry_dna_aln)) {
+  ref_codons <- back_translate(aln_aa[["REF"]], ref_entry$dna)
+  qry_codons <- back_translate(aln_aa[["QRY"]], qry_entry$dna)
+  if (is.null(ref_codons) || is.null(qry_codons) || length(ref_codons) != length(qry_codons)) {
     return(NULL)
   }
 
-  writeLines(c(paste0(">", ref_name), ref_dna_aln, paste0(">", qry_name), qry_dna_aln), tmp_dna)
+  shared_codons <- sum(ref_codons != "---" & qry_codons != "---")
+  if (shared_codons < min_shared_codons) {
+    return(NULL)
+  }
+
+  writeLines(c(">REF", paste(ref_codons, collapse = ""), ">QRY", paste(qry_codons, collapse = "")), tmp_dna)
   tryCatch(read.alignment(file = tmp_dna, format = "fasta"), error = function(e) NULL)
 }
 
@@ -171,12 +203,13 @@ for (i in seq_along(samples)) {
   genes_list <- list()
   skipped_invalid <- 0L
 
-  for (seq_name in names(fa)) {
-    annot  <- getAnnot(fa[[seq_name]])
+  for (idx in seq_along(fa)) {
+    rec    <- fa[[idx]]
+    annot  <- getAnnot(rec)
     g_name <- normalize_name(annot)
     if (!nzchar(g_name) || g_name == "unnamed") next
 
-    seq_str <- toupper(c2s(fa[[seq_name]]))
+    seq_str <- toupper(c2s(rec))
     entry   <- prepare_coding_seq(seq_str, genetic_code)
     if (is.null(entry)) {
       skipped_invalid <- skipped_invalid + 1L
@@ -221,7 +254,7 @@ for (gene in all_genes) {
       next
     }
 
-    aln_obj <- codon_align_pair(ref_entry, qry_entry, ref_sample, s, threads = num_threads)
+    aln_obj <- codon_align_pair(ref_entry, qry_entry, min_shared_codons = min_codons)
     if (is.null(aln_obj) || length(aln_obj$nam) < 2L) {
       ka_row[[s]] <- NA_real_; ks_row[[s]] <- NA_real_; kaks_row[[s]] <- NA_real_
       next
@@ -237,12 +270,14 @@ for (gene in all_genes) {
     ks_val <- as.numeric(kaks_res$ks)[1L]
 
     if (is.na(ka_val) || is.na(ks_val) || !is.finite(ka_val) || !is.finite(ks_val) ||
-        ka_val < 0 || ks_val < 0 || ka_val >= 9.99 || ks_val >= 9.99) {
+        ka_val >= 9.99 || ks_val >= 9.99 || ka_val < -0.05 || ks_val < -0.05) {
       ka_row[[s]] <- NA_real_; ks_row[[s]] <- NA_real_; kaks_row[[s]] <- NA_real_
     } else {
+      ka_val <- max(0.0, ka_val)
+      ks_val <- max(0.0, ks_val)
       ka_row[[s]]   <- round(ka_val, 5)
       ks_row[[s]]   <- round(ks_val, 5)
-      kaks_row[[s]] <- if (ks_val > 0) round(ka_val / ks_val, 4) else NA_real_
+      kaks_row[[s]] <- if (ks_val >= 1e-5) round(ka_val / ks_val, 4) else NA_real_
     }
   }
 
