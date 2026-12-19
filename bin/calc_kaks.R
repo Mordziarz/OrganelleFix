@@ -6,6 +6,8 @@ suppressPackageStartupMessages({
   library(dplyr)
 })
 
+options(scipen = 999)
+
 args <- commandArgs(trailingOnly = TRUE)
 
 parse_arg <- function(flag, default = NULL) {
