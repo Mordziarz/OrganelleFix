@@ -237,12 +237,14 @@ for (gene in all_genes) {
     ks_val <- as.numeric(kaks_res$ks)[1L]
 
     if (is.na(ka_val) || is.na(ks_val) || !is.finite(ka_val) || !is.finite(ks_val) ||
-        ka_val < 0 || ks_val < 0 || ka_val >= 9.99 || ks_val >= 9.99) {
+        ka_val < -0.05 || ks_val < -0.05 || ka_val >= 9.99 || ks_val >= 9.99) {
       ka_row[[s]] <- NA_real_; ks_row[[s]] <- NA_real_; kaks_row[[s]] <- NA_real_
     } else {
+      ka_val <- max(0.0, ka_val)
+      ks_val <- max(0.0, ks_val)
       ka_row[[s]]   <- round(ka_val, 5)
       ks_row[[s]]   <- round(ks_val, 5)
-      kaks_row[[s]] <- if (ks_val > 0) round(ka_val / ks_val, 4) else NA_real_
+      kaks_row[[s]] <- if (ks_val >= 1e-5) round(ka_val / ks_val, 4) else NA_real_
     }
   }
 
