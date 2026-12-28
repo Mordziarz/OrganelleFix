@@ -36,16 +36,18 @@ if (!file.exists(utils_path)) {
 }
 source(utils_path)
 
-samples_arg    <- parse_arg("--samples")
-cds_arg        <- parse_arg("--cds-files")
-heatmap_color  <- parse_arg("--heatmap-color", "red_blue")
-plot_colors    <- parse_arg("--plot-colors", "")
-mito_color_arg <- parse_arg("--mito-color", "")
-pt_color_arg   <- parse_arg("--plastome-color", "")
-plot_format    <- parse_arg("--plot-format", "pdf")
-plot_width     <- as.numeric(parse_arg("--plot-width", "10"))
-plot_height    <- as.numeric(parse_arg("--plot-height", "6"))
-plot_dpi       <- as.numeric(parse_arg("--plot-dpi", "300"))
+samples_arg     <- parse_arg("--samples")
+cds_arg         <- parse_arg("--cds-files")
+plastome_code   <- as.integer(parse_arg("--plastome-code", "11"))
+mitogenome_code <- as.integer(parse_arg("--mitogenome-code", "1"))
+heatmap_color   <- parse_arg("--heatmap-color", "red_blue")
+plot_colors     <- parse_arg("--plot-colors", "")
+mito_color_arg  <- parse_arg("--mito-color", "")
+pt_color_arg    <- parse_arg("--plastome-color", "")
+plot_format     <- parse_arg("--plot-format", "pdf")
+plot_width      <- as.numeric(parse_arg("--plot-width", "10"))
+plot_height     <- as.numeric(parse_arg("--plot-height", "6"))
+plot_dpi        <- as.numeric(parse_arg("--plot-dpi", "300"))
 
 if (is.null(samples_arg) || is.null(cds_arg)) {
   stop("Missing required arguments: --samples and --cds-files", call. = FALSE)
@@ -56,6 +58,65 @@ cds_files    <- trimws(unlist(strsplit(cds_arg, ",", fixed = TRUE)))
 
 if (length(sample_names) != length(cds_files) || length(sample_names) == 0L) {
   stop("Mismatch between number of --samples and --cds-files.", call. = FALSE)
+}
+
+filter_valid_cds_fasta <- function(in_fa, out_fa, gcode) {
+  if (!file.exists(in_fa) || file.info(in_fa)$size == 0) return(0L)
+  fa <- seqinr::read.fasta(in_fa, seqtype = "DNA", set.attributes = TRUE)
+  kept_seqs  <- list()
+  kept_names <- character(0)
+
+  for (nm in names(fa)) {
+    dna <- toupper(gsub("[^A-Z]", "", seqinr::c2s(fa[[nm]])))
+    n <- nchar(dna)
+    if (n < 6L || (n %% 3L != 0L)) next
+
+    last_c <- substr(dna, n - 2L, n)
+    last_aa <- suppressWarnings(tryCatch(
+      seqinr::translate(seqinr::s2c(last_c), numcode = gcode, ambiguous = TRUE),
+      error = function(e) NA_character_
+    ))
+    body <- if (!is.na(last_aa) && identical(last_aa, "*")) substr(dna, 1L, n - 3L) else dna
+    if (nchar(body) < 3L) next
+
+    aa_vec <- suppressWarnings(tryCatch(
+      seqinr::translate(seqinr::s2c(body), numcode = gcode, ambiguous = TRUE),
+      error = function(e) NULL
+    ))
+    if (is.null(aa_vec) || any(aa_vec == "*")) next
+
+    kept_seqs[[length(kept_seqs) + 1L]] <- seqinr::s2c(dna)
+    kept_names <- c(kept_names, nm)
+  }
+
+  if (length(kept_seqs) > 0L) {
+    seqinr::write.fasta(sequences = kept_seqs, names = kept_names, file.out = out_fa)
+  }
+  length(kept_seqs)
+}
+
+clean_dir <- tempfile("rscu_clean_cds_")
+dir.create(clean_dir, showWarnings = FALSE, recursive = TRUE)
+on.exit(unlink(clean_dir, recursive = TRUE), add = TRUE)
+
+valid_paths <- character(0)
+valid_names <- character(0)
+
+for (i in seq_along(sample_names)) {
+  sn <- sample_names[i]
+  fp <- normalizePath(cds_files[i], mustWork = TRUE)
+  gcode <- if (grepl("_mitogenome$", sn, ignore.case = TRUE)) mitogenome_code else plastome_code
+  out_fa <- file.path(clean_dir, paste0(sn, "_valid.fasta"))
+  n_kept <- filter_valid_cds_fasta(fp, out_fa, gcode)
+  cat(sprintf("[RSCU] %s: kept %d valid in-frame CDS (table %d)\n", sn, n_kept, gcode))
+  if (n_kept > 0L) {
+    valid_paths <- c(valid_paths, out_fa)
+    valid_names <- c(valid_names, sn)
+  }
+}
+
+if (length(valid_names) == 0L) {
+  stop("No valid in-frame CDS sequences available for RSCU analysis.", call. = FALSE)
 }
 
 default_rscu_colors <- c(
@@ -75,8 +136,8 @@ pair_cols <- c(
 )
 
 samples_table <- data.frame(
-  sequence_path = normalizePath(cds_files, mustWork = TRUE),
-  sample_name   = sample_names,
+  sequence_path = valid_paths,
+  sample_name   = valid_names,
   stringsAsFactors = FALSE
 )
 
@@ -107,46 +168,49 @@ rscu_res_mitogenome$Species <- sub("_mitogenome$", "", rscu_res_mitogenome$Speci
 hm_width  <- max(plot_width, 14)
 hm_height <- max(plot_height, 7)
 
-if (nrow(rscu_res_plastome) > 0L && length(unique(rscu_res_plastome$Species)) >= 2L) {
-  open_plot_device("rscu_heatmap_plastome", plot_format, hm_width, hm_height, plot_dpi)
+render_heatmap_safe <- function(res_df, prefix) {
+  out_file <- open_plot_device(prefix, plot_format, hm_width, hm_height, plot_dpi)
+  ok <- TRUE
   tryCatch({
-    heatmap_RSCU(get_RSCU_out = rscu_res_plastome, select = "heatmap", heatmap_color = heatmap_color)
+    heatmap_RSCU(get_RSCU_out = res_df, select = "heatmap", heatmap_color = heatmap_color)
   }, error = function(e) {
-    warning("Plastome heatmap skipped: ", e$message)
-  }, finally = dev.off())
+    ok <<- FALSE
+    warning(sprintf("Heatmap %s skipped: %s", prefix, e$message))
+  }, finally = {
+    if (dev.cur() > 1L) dev.off()
+  })
+  if (!ok && file.exists(out_file)) unlink(out_file)
+}
+
+if (nrow(rscu_res_plastome) > 0L && length(unique(rscu_res_plastome$Species)) >= 2L) {
+  render_heatmap_safe(rscu_res_plastome, "rscu_heatmap_plastome")
 }
 
 if (nrow(rscu_res_mitogenome) > 0L && length(unique(rscu_res_mitogenome$Species)) >= 2L) {
-  open_plot_device("rscu_heatmap_mitogenome", plot_format, hm_width, hm_height, plot_dpi)
-  tryCatch({
-    heatmap_RSCU(get_RSCU_out = rscu_res_mitogenome, select = "heatmap", heatmap_color = heatmap_color)
-  }, error = function(e) {
-    warning("Mitogenome heatmap skipped: ", e$message)
-  }, finally = dev.off())
+  render_heatmap_safe(rscu_res_mitogenome, "rscu_heatmap_mitogenome")
 }
 
-for (i in seq_along(sample_names)) {
-  s_name <- sample_names[i]
-  s_file <- samples_table$sequence_path[i]
-
-  open_plot_device(paste0("rscu_histogram_", s_name), plot_format, plot_width, plot_height, plot_dpi)
+for (s_name in valid_names) {
   tryCatch({
-    single_table <- data.frame(
-      sequence_path = s_file,
-      sample_name   = s_name,
-      stringsAsFactors = FALSE
-    )
-    single_fasta <- paste0("temp_", s_name, "_cds.fasta")
-    prepare_fasta(samples_table = single_table, file_out = single_fasta)
-
-    single_res <- get_RSCU(merged_sequences = single_fasta)
+    single_res <- rscu_res_global %>% filter(Species == s_name)
+    if (nrow(single_res) == 0L) next
     p <- single_histogram(get_RSCU_out = single_res, title = paste("RSCU Histogram -", s_name))
-    if (!is.null(p)) print(p)
-
-    if (file.exists(single_fasta)) file.remove(single_fasta)
+    if (!is.null(p)) {
+      out_file <- open_plot_device(paste0("rscu_histogram_", s_name), plot_format, plot_width, plot_height, plot_dpi)
+      ok <- TRUE
+      tryCatch(
+        print(p),
+        error = function(e) {
+          ok <<- FALSE
+          warning("Could not render histogram for sample ", s_name, ": ", e$message)
+        },
+        finally = if (dev.cur() > 1L) dev.off()
+      )
+      if (!ok && file.exists(out_file)) unlink(out_file)
+    }
   }, error = function(e) {
     warning("Could not generate histogram for sample ", s_name, ": ", e$message)
-  }, finally = dev.off())
+  })
 }
 
 all_species <- unique(as.character(rscu_res_global$Species))
@@ -172,11 +236,17 @@ for (sid in paired_ids) {
         scale_fill_manual(values = pair_cols)
     )
     if (!is.null(p_pair)) {
-      open_plot_device(paste0("rscu_paired_histogram_", sid), plot_format, pair_width, pair_height, plot_dpi)
+      out_file <- open_plot_device(paste0("rscu_paired_histogram_", sid), plot_format, pair_width, pair_height, plot_dpi)
+      ok <- TRUE
       tryCatch(
         print(p_pair),
-        finally = dev.off()
+        error = function(e) {
+          ok <<- FALSE
+          warning("Could not render paired RSCU histogram for ", sid, ": ", e$message)
+        },
+        finally = if (dev.cur() > 1L) dev.off()
       )
+      if (!ok && file.exists(out_file)) unlink(out_file)
     }
   }, error = function(e) {
     warning("Could not generate paired RSCU histogram for ", sid, ": ", e$message)

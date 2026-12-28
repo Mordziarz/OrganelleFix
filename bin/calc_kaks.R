@@ -4,6 +4,7 @@ suppressPackageStartupMessages({
   library(seqinr)
   library(data.table)
   library(dplyr)
+  library(parallel)
 })
 
 options(scipen = 999)
@@ -29,7 +30,8 @@ samples_arg   <- parse_arg("--samples")
 cds_arg       <- parse_arg("--cds_files")
 reference_arg <- parse_arg("--reference", "auto")
 genetic_code  <- as.integer(parse_arg("--genetic-code", "11"))
-num_threads   <- max(1L, as.integer(parse_arg("--threads", "1")))
+num_threads   <- suppressWarnings(as.integer(parse_arg("--threads", "1")))
+if (is.na(num_threads) || num_threads < 1L) num_threads <- 1L
 
 if (is.null(organelle) || is.null(samples_arg) || is.null(cds_arg)) {
   stop("Missing required arguments: --organelle, --samples, or --cds_files", call. = FALSE)
@@ -83,7 +85,11 @@ prepare_coding_seq <- function(dna_seq, code) {
   if (n < 6L || (n %% 3L != 0L)) return(NULL)
 
   last_codon <- substr(dna_seq, n - 2L, n)
-  if (last_codon %in% c("TAA", "TAG", "TGA")) {
+  last_aa <- suppressWarnings(tryCatch(
+    seqinr::translate(seqinr::s2c(last_codon), numcode = code, ambiguous = TRUE),
+    error = function(e) NA_character_
+  ))
+  if (!is.na(last_aa) && identical(last_aa, "*")) {
     dna_seq <- substr(dna_seq, 1L, n - 3L)
   }
   if (nchar(dna_seq) < 3L) return(NULL)
@@ -97,7 +103,7 @@ prepare_coding_seq <- function(dna_seq, code) {
   list(dna = dna_seq, aa = paste(aa_vec, collapse = ""), len = nchar(dna_seq))
 }
 
-codon_align_pair <- function(ref_entry, qry_entry, ref_name, qry_name, threads = 1L) {
+codon_align_pair <- function(ref_entry, qry_entry, ref_name, qry_name) {
   tmp_aa  <- tempfile(fileext = ".faa")
   tmp_aln <- paste0(tmp_aa, ".aln")
   tmp_dna <- paste0(tmp_aa, ".codon.fna")
@@ -107,7 +113,7 @@ codon_align_pair <- function(ref_entry, qry_entry, ref_name, qry_name, threads =
 
   status <- system2(
     "mafft",
-    args = c("--auto", "--quiet", "--thread", as.character(threads), tmp_aa),
+    args = c("--auto", "--quiet", "--thread", "1", tmp_aa),
     stdout = tmp_aln,
     stderr = FALSE
   )
@@ -196,12 +202,9 @@ for (i in seq_along(samples)) {
   all_genes <- union(all_genes, names(genes_list))
 }
 
-all_genes   <- sort(all_genes)
-output_rows <- list()
+target_genes <- sort(all_genes[vapply(all_genes, function(g) nzchar(g) && !is.null(sample_data[[ref_sample]][[g]]), logical(1L))])
 
-for (gene in all_genes) {
-  if (!nzchar(gene) || is.null(sample_data[[ref_sample]][[gene]])) next
-
+compute_gene_rows <- function(gene) {
   ref_entry <- sample_data[[ref_sample]][[gene]]
   category  <- classify_gene_category(gene, organelle, "CDS")
 
@@ -223,7 +226,7 @@ for (gene in all_genes) {
       next
     }
 
-    aln_obj <- codon_align_pair(ref_entry, qry_entry, ref_sample, s, threads = num_threads)
+    aln_obj <- codon_align_pair(ref_entry, qry_entry, ref_sample, s)
     if (is.null(aln_obj) || length(aln_obj$nam) < 2L) {
       ka_row[[s]] <- NA_real_; ks_row[[s]] <- NA_real_; kaks_row[[s]] <- NA_real_
       next
@@ -250,20 +253,32 @@ for (gene in all_genes) {
     }
   }
 
-  output_rows[[length(output_rows) + 1L]] <- as.data.frame(ka_row,   stringsAsFactors = FALSE, check.names = FALSE)
-  output_rows[[length(output_rows) + 1L]] <- as.data.frame(ks_row,   stringsAsFactors = FALSE, check.names = FALSE)
-  output_rows[[length(output_rows) + 1L]] <- as.data.frame(kaks_row, stringsAsFactors = FALSE, check.names = FALSE)
+  bind_rows(
+    as.data.frame(ka_row,   stringsAsFactors = FALSE, check.names = FALSE),
+    as.data.frame(ks_row,   stringsAsFactors = FALSE, check.names = FALSE),
+    as.data.frame(kaks_row, stringsAsFactors = FALSE, check.names = FALSE)
+  )
 }
 
+if (length(target_genes) == 0L) {
+  output_list <- list()
+} else if (num_threads > 1L && .Platform$OS.type == "unix") {
+  output_list <- parallel::mclapply(target_genes, compute_gene_rows, mc.cores = min(num_threads, length(target_genes)))
+} else {
+  output_list <- lapply(target_genes, compute_gene_rows)
+}
+
+output_list <- Filter(function(x) is.data.frame(x) && nrow(x) > 0L, output_list)
+
 out_file <- paste0(organelle, "_kaks_summary.csv")
-if (length(output_rows) == 0L) {
+if (length(output_list) == 0L) {
   warning("No Ka/Ks results could be computed for ", organelle)
   empty_df <- data.frame(gene = character(), parameter = character(), Functional_Category = character(),
                          stringsAsFactors = FALSE)
   for (s in samples) empty_df[[s]] <- numeric()
   fwrite(empty_df, out_file, sep = ",", na = "NA")
 } else {
-  final_dt <- bind_rows(output_rows)
+  final_dt <- bind_rows(output_list)
   fwrite(final_dt, out_file, sep = ",", na = "NA")
-  cat(sprintf("[KAKS] Saved %d genes (%d rows) to %s\n", length(output_rows) / 3L, nrow(final_dt), out_file))
+  cat(sprintf("[KAKS] Saved %d genes (%d rows) to %s\n", length(output_list), nrow(final_dt), out_file))
 }

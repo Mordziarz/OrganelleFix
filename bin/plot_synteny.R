@@ -27,6 +27,7 @@ genomes_file  <- parse_arg("--genomes")
 links_file    <- parse_arg("--links")
 pairwise_file <- parse_arg("--pairwise")
 organelle     <- parse_arg("--organelle", "organelle")
+target_org    <- tolower(trimws(organelle))
 samples_table <- parse_arg("--samples-table", "")
 plot_colors   <- parse_arg("--plot-colors", "")
 plot_format   <- parse_arg("--plot-format", "pdf")
@@ -34,13 +35,28 @@ plot_width    <- as.numeric(parse_arg("--plot-width", "10"))
 plot_height   <- as.numeric(parse_arg("--plot-height", "6"))
 plot_dpi      <- as.numeric(parse_arg("--plot-dpi", "300"))
 
-gen_dt <- fread(genomes_file, sep = "\t", data.table = TRUE)
+gen_dt <- fread(genomes_file, sep = "\t", na.strings = c("NA", ""), data.table = TRUE)
 lnk_dt <- if (file.exists(links_file) && file.info(links_file)$size > 0) {
   fread(links_file, sep = "\t", data.table = TRUE)
 } else data.table()
 pw_dt <- if (file.exists(pairwise_file) && file.info(pairwise_file)$size > 0) {
   fread(pairwise_file, sep = "\t", data.table = TRUE)
 } else data.table()
+
+group_map <- character(0)
+if (nzchar(samples_table) && file.exists(samples_table)) {
+  st <- tryCatch(fread(samples_table, data.table = TRUE), error = function(e) data.table())
+  if (all(c("sample_id", "organelle") %in% names(st))) {
+    st[, sample_id := trimws(as.character(sample_id))]
+    st[, organelle := tolower(trimws(as.character(organelle)))]
+    if (!("comparison_group" %in% names(st))) st[, comparison_group := "Unassigned"]
+    st[is.na(comparison_group) | !nzchar(trimws(comparison_group)), comparison_group := "Unassigned"]
+    st_sub <- st[organelle == target_org]
+    if (nrow(st_sub) > 0L) {
+      group_map <- setNames(trimws(as.character(st_sub$comparison_group)), st_sub$sample_id)
+    }
+  }
+}
 
 default_syn_colors <- c(
   "collinear" = "#3B7EA1",
@@ -66,8 +82,16 @@ setorder(gen_dt, track_order)
 n_sp <- nrow(gen_dt)
 gen_dt[, y_pos := rev(seq_len(n_sp))]
 gen_dt[, len_kb := as.numeric(total_bp) / 1000]
-gen_dt[, track_label := sprintf("%s\n(%.1f kb)", sample_id, len_kb)]
+gen_dt[, Comparison_Group := ifelse(sample_id %in% names(group_map), unname(group_map[sample_id]), "Unassigned")]
+show_grp <- length(unique(gen_dt$Comparison_Group[gen_dt$Comparison_Group != "Unassigned"])) >= 2L
 
+gen_dt[, track_label := ifelse(
+  show_grp & Comparison_Group != "Unassigned",
+  sprintf("%s\n[%s | %.1f kb]", sample_id, Comparison_Group, len_kb),
+  sprintf("%s\n(%.1f kb)", sample_id, len_kb)
+)]
+
+# 1. Stacked collinearity ribbon plot across adjacent genomes
 bar_h <- 0.085
 y_map <- setNames(gen_dt$y_pos, gen_dt$sample_id)
 
@@ -81,7 +105,6 @@ if (nrow(lnk_dt) > 0L) {
     length = as.numeric(length),
     Orient = ifelse(tolower(orientation) == "inverted", "Inverted (-)", "Collinear (+)")
   )]
-
   lnk_dt[, draw_ord := ifelse(Orient == "Inverted (-)", 2L, 1L)]
   setorder(lnk_dt, draw_ord, length)
   lnk_dt[, poly_id := seq_len(.N)]
@@ -105,6 +128,26 @@ if (nrow(lnk_dt) > 0L) {
   }
 }
 
+# Contig break markers for multi-contig assemblies
+brk_list <- list()
+if ("contig_breaks_bp" %in% names(gen_dt)) {
+  for (i in seq_len(nrow(gen_dt))) {
+    bstr <- gen_dt$contig_breaks_bp[i]
+    if (!is.na(bstr) && nzchar(bstr)) {
+      bvals <- suppressWarnings(as.numeric(unlist(strsplit(as.character(bstr), ";", fixed = TRUE))))
+      bvals <- bvals[is.finite(bvals) & bvals > 0]
+      if (length(bvals) > 0L) {
+        brk_list[[length(brk_list) + 1L]] <- data.table(
+          x    = bvals / 1000,
+          ymin = gen_dt$y_pos[i] - bar_h,
+          ymax = gen_dt$y_pos[i] + bar_h
+        )
+      }
+    }
+  }
+}
+brk_dt <- if (length(brk_list) > 0L) rbindlist(brk_list) else data.table()
+
 max_kb <- max(gen_dt$len_kb, na.rm = TRUE)
 p_rib <- ggplot()
 
@@ -124,7 +167,18 @@ p_rib <- p_rib +
     fill = unname(syn_cols["backbone"]),
     color = "#111111",
     linewidth = 0.35
-  ) +
+  )
+
+if (nrow(brk_dt) > 0L) {
+  p_rib <- p_rib + geom_segment(
+    data = brk_dt,
+    aes(x = x, xend = x, y = ymin, yend = ymax),
+    color = "white",
+    linewidth = 0.65
+  )
+}
+
+p_rib <- p_rib +
   scale_fill_manual(values = orient_palette, drop = FALSE) +
   scale_y_continuous(
     breaks = gen_dt$y_pos,
@@ -153,6 +207,7 @@ rib_width  <- max(plot_width, 12)
 rib_height <- max(plot_height, n_sp * 1.15 + 1.4)
 save_custom_plot(p_rib, paste0(organelle, "_synteny_ribbons"), plot_format, rib_width, rib_height, plot_dpi)
 
+# 2. Pairwise synteny dotplots (faceted)
 if (nrow(pw_dt) > 0L) {
   pw_dt[, `:=`(
     qstart = as.numeric(qstart) / 1000,

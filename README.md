@@ -184,7 +184,7 @@ nextflow run mordziarz/OrganelleFix \
 | `--ssr_min_mono` ... `--ssr_min_hexa` | `12, 6, 4, 3, 3, 3` | Minimum repeat unit counts for mono- to hexanucleotide SSRs. |
 | `--repeat_min_len` / `--repeat_min_identity` | `30` / `90` | Minimum dispersed repeat length (bp) and percent identity. |
 | `--repeat_max_gap` / `--repeat_min_spacer` | `50` / `20` | Gap chaining limit and minimum spacer between repeat copies (bp). |
-| `--repeat_evalue` / `--repeat_word_size` | `1000` / `7` | BLASTN parameters for dispersed repeat search. |
+| `--repeat_evalue` / `--repeat_word_size` | `0.001` / `7` | BLASTN parameters for dispersed repeat search. |
 | `--trans_min_length` / `--trans_min_identity` / `--trans_evalue` | `40` / `70` / `1e-6` | Filtering thresholds for intracellular transfers in `transgenomes`. |
 | `--trans_gene_buffer` / `--trans_buffer` | `20` / `20` | Coordinate buffers (bp) for gene overlap annotation in `transgenomes`. |
 
@@ -193,6 +193,7 @@ nextflow run mordziarz/OrganelleFix \
 | Parameter | Default | Description |
 | :--- | :--- | :--- |
 | `--ks_ka_reference_plastome` / `--ks_ka_reference_mitogenome` | `null` | Reference `sample_id` for pairwise $K_a/K_s$ calculation. |
+| `--kaks_min_ks` | `0.005` | Minimum $K_s$ threshold for $K_a/K_s$ plots and per-sample group statistics (prevents near-zero $K_s$ ratio inflation). |
 | `--pi_min_occupancy` | `1.0` | Minimum fraction of samples sharing a gene (`0–1`) for `PI_DIVERSITY`. |
 | `--pi_gene_window` / `--pi_gene_step` | `90` / `15` | Intra-gene sliding-window size and step (bp). |
 | `--outgroup_plastome` / `--outgroup_mitogenome` | `null` | Outgroup `sample_id` for rooting the IQ-TREE phylogeny. |

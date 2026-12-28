@@ -17,8 +17,8 @@ process SYNTENY {
     path "${organelle}_synteny_*.*",           optional: true, emit: plots
 
     script:
-    def samples_arg = sample_ids.collect   { "\"${it}\"" }.join(' ')
-    def genomes_arg = genome_files.collect { "\"${it}\"" }.join(' ')
+    def samples_arg = (sample_ids   instanceof Collection ? sample_ids   : [sample_ids]).collect   { "\"${it}\"" }.join(' ')
+    def genomes_arg = (genome_files instanceof Collection ? genome_files : [genome_files]).collect { "\"${it}\"" }.join(' ')
 
     """
     python3 ${projectDir}/bin/calc_synteny.py \
@@ -27,8 +27,7 @@ process SYNTENY {
         --genomes ${genomes_arg} \
         --min-len ${params.synteny_min_len} \
         --min-identity ${params.synteny_min_identity} \
-        --evalue ${params.synteny_evalue} \
-        --threads ${task.cpus}
+        --evalue ${params.synteny_evalue}
 
     Rscript ${projectDir}/bin/plot_synteny.R \
         --genomes "${organelle}_synteny_genomes.tsv" \

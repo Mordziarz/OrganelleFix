@@ -18,8 +18,8 @@ process CODON_BIAS {
     path "${organelle}_enc_ratio_dist.*",  optional: true, emit: enc_ratio_plot
 
     script:
-    def samples_arg  = sample_ids.collect { "\"${it}\"" }.join(' ')
-    def cds_arg      = cds_files.collect  { "\"${it}\"" }.join(' ')
+    def samples_arg  = (sample_ids instanceof Collection ? sample_ids : [sample_ids]).collect { "\"${it}\"" }.join(' ')
+    def cds_arg      = (cds_files  instanceof Collection ? cds_files  : [cds_files]).collect  { "\"${it}\"" }.join(' ')
     def genetic_code = (organelle == 'plastome') ? params.qc_plastome_code : params.qc_mitogenome_code
 
     """

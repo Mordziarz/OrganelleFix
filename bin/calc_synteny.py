@@ -20,13 +20,14 @@ def parse_arguments():
     p.add_argument("--min-identity", type=float, default=80.0, help="Minimum BLAST percent identity")
     p.add_argument("--evalue", type=str, default="1e-10", help="BLASTN E-value threshold")
     p.add_argument("--max-overlap", type=float, default=0.20, help="Max overlap fraction allowed per arm in 1-to-1 synteny filtering")
-    p.add_argument("--threads", type=int, default=1, help="Number of CPU threads")
+    p.add_argument("--threads", type=int, default=1, help="Unused with -subject; retained for CLI compatibility")
     return p.parse_args()
 
 
 def index_genome(fasta_path):
     """Compute cumulative 0-based contig offsets so multi-contig mitogenomes plot linearly."""
     offsets = {}
+    breaks = []
     total_bp = 0
     n_contigs = 0
     primary_chr = "NA"
@@ -34,6 +35,8 @@ def index_genome(fasta_path):
 
     for rec in SeqIO.parse(fasta_path, "fasta"):
         seq_len = len(rec.seq)
+        if n_contigs > 0:
+            breaks.append(total_bp)
         offsets[rec.id] = total_bp
         total_bp += seq_len
         n_contigs += 1
@@ -43,13 +46,14 @@ def index_genome(fasta_path):
 
     return {
         "offsets": offsets,
+        "breaks": breaks,
         "total_bp": total_bp,
         "n_contigs": n_contigs,
         "primary_chr": primary_chr,
     }
 
 
-def run_pairwise_blast(query_fa, subject_fa, q_offsets, s_offsets, min_len, min_identity, evalue, threads):
+def run_pairwise_blast(query_fa, subject_fa, q_offsets, s_offsets, min_len, min_identity, evalue):
     if not shutil.which("blastn"):
         print("[ERROR] blastn not found in PATH.", file=sys.stderr)
         sys.exit(1)
@@ -65,11 +69,13 @@ def run_pairwise_blast(query_fa, subject_fa, q_offsets, s_offsets, min_len, min_
             "-dust", "no",
             "-soft_masking", "false",
             "-evalue", str(evalue),
-            "-num_threads", str(max(1, threads)),
             "-outfmt", "6 qseqid sseqid qstart qend sstart send length pident bitscore",
             "-out", out_path,
         ]
-        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if res.returncode != 0:
+            print(f"[ERROR] blastn failed (code {res.returncode}): {res.stderr.strip()}", file=sys.stderr)
+            sys.exit(res.returncode)
 
         hits = []
         if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
@@ -142,12 +148,6 @@ def overlap_bp_with_set(interval, kept_intervals):
 
 
 def filter_one_to_one_blocks(hits, q_len, s_len, max_overlap=0.20):
-    """
-    Greedy 1-to-1 synteny block selection (analogous to delta-filter -1).
-    Prevents plastome IRb<->IRa cross-hits and dispersed repeat spaghetti from
-    inflating inverted synteny in ribbon plots and summary metrics, while
-    preserving genuine rearrangements (e.g., SSC inversions).
-    """
     if not hits:
         return []
 
@@ -209,6 +209,7 @@ def main():
             "total_bp": info["total_bp"],
             "n_contigs": info["n_contigs"],
             "primary_chr": info["primary_chr"],
+            "contig_breaks_bp": ";".join(map(str, info["breaks"])) if info["breaks"] else "NA",
         })
 
     pairs = []
@@ -243,7 +244,6 @@ def main():
             min_len=args.min_len,
             min_identity=args.min_identity,
             evalue=args.evalue,
-            threads=args.threads,
         )
 
         for h in raw_hits:
@@ -329,7 +329,7 @@ def main():
         "qstart", "qend", "sstart", "send",
         "length", "pident", "bitscore", "orientation",
     ]
-    genome_fields = ["sample_id", "track_order", "total_bp", "n_contigs", "primary_chr"]
+    genome_fields = ["sample_id", "track_order", "total_bp", "n_contigs", "primary_chr", "contig_breaks_bp"]
     summary_fields = [
         "sample_1", "sample_2", "is_adjacent", "sample_1_bp", "sample_2_bp",
         "n_blocks_raw", "n_blocks_total", "n_blocks_collinear", "n_blocks_inverted",

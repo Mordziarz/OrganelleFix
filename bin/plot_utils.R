@@ -93,12 +93,12 @@ save_custom_plot <- function(plot_obj, prefix, fmt = "pdf", width = 10, height =
   if (fmt == "svg") {
     ggplot2::ggsave(
       filename = out_file, plot = plot_obj,
-      device = grDevices::svg, width = width, height = height, units = "in", limitsize = F
+      device = grDevices::svg, width = width, height = height, units = "in", limitsize = FALSE
     )
   } else {
     ggplot2::ggsave(
       filename = out_file, plot = plot_obj,
-      width = width, height = height, units = "in", dpi = dpi, limitsize = F
+      width = width, height = height, units = "in", dpi = dpi, limitsize = FALSE
     )
   }
   invisible(out_file)

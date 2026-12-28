@@ -30,11 +30,13 @@ input_file    <- parse_arg("--input", "kaks_summary.csv")
 organelle     <- parse_arg("--organelle", "organelle")
 target_org    <- tolower(trimws(organelle))
 samples_table <- parse_arg("--samples-table", "")
+min_ks        <- as.numeric(parse_arg("--min-ks", "0.005"))
 plot_colors   <- parse_arg("--plot-colors", "")
 plot_format   <- parse_arg("--plot-format", "pdf")
 plot_width    <- as.numeric(parse_arg("--plot-width", "10"))
 plot_height   <- as.numeric(parse_arg("--plot-height", "6"))
 plot_dpi      <- as.numeric(parse_arg("--plot-dpi", "300"))
+if (is.na(min_ks) || min_ks <= 0) min_ks <- 1e-5
 
 group_map <- character(0)
 if (nzchar(samples_table) && file.exists(samples_table)) {
@@ -76,9 +78,13 @@ df_wide_stats <- if (nrow(df_raw) > 0L && length(sample_cols) > 0L) {
              Ka = numeric(), Ks = numeric(), stringsAsFactors = FALSE)
 }
 
+n_low_ks <- 0L
 if (all(c("Ka", "Ks") %in% names(df_wide_stats)) && nrow(df_wide_stats) > 0L) {
-  df_wide_stats <- df_wide_stats %>%
-    filter(!is.na(Ka) & !is.na(Ks) & Ks > 0) %>%
+  df_pos_ks <- df_wide_stats %>% filter(!is.na(Ka) & !is.na(Ks) & Ks > 0)
+  n_low_ks <- sum(df_pos_ks$Ks < min_ks, na.rm = TRUE)
+
+  df_wide_stats <- df_pos_ks %>%
+    filter(Ks >= min_ks) %>%
     mutate(
       Ka_Ks = Ka / Ks,
       Comparison_Group = ifelse(sample %in% names(group_map), unname(group_map[sample]), "Unassigned"),
@@ -104,12 +110,12 @@ fwrite(df_wide_stats, paste0(organelle, "_kaks_long.tsv"), sep = "\t", na = "NA"
 
 if (nrow(df_wide_stats) == 0L) {
   p_empty <- ggplot() +
-    annotate("text", x = 0, y = 0, label = "No valid Ka/Ks values (Ks > 0) available") +
+    annotate("text", x = 0, y = 0, label = sprintf("No valid Ka/Ks values (Ks >= %g) available", min_ks)) +
     theme_void()
   for (nm in c("scatter", "ridges", "density", "selection")) {
     save_custom_plot(p_empty, paste0(organelle, "_kaks_", nm), plot_format, plot_width, plot_height, plot_dpi)
   }
-  cat(sprintf("[KAKS_PLOT] No valid Ka/Ks data for %s; saved placeholder plots.\n", organelle))
+  cat(sprintf("[KAKS_PLOT] No valid Ka/Ks data (Ks >= %g) for %s; saved placeholder plots.\n", min_ks, organelle))
   quit(save = "no", status = 0)
 }
 
@@ -134,8 +140,12 @@ pA <- ggplot(df_wide_stats, aes(x = Ks, y = Ka, color = Functional_Category, siz
   theme(legend.position = "right")
 save_custom_plot(pA, paste0(organelle, "_kaks_scatter"), plot_format, plot_width, plot_height, plot_dpi)
 
-cat_counts <- table(df_wide_stats$Functional_Category)
-df_dense <- df_wide_stats %>% filter(Functional_Category %in% names(cat_counts[cat_counts >= 2L]))
+cat_stats <- df_wide_stats %>%
+  group_by(Functional_Category) %>%
+  summarise(n = n(), sd_v = sd(Ka_Ks, na.rm = TRUE), .groups = "drop") %>%
+  filter(n >= 2L & !is.na(sd_v) & sd_v > 0)
+
+df_dense <- df_wide_stats %>% filter(Functional_Category %in% cat_stats$Functional_Category)
 
 pB <- if (nrow(df_dense) >= 2L) {
   ggplot(df_dense, aes(x = Ka_Ks, y = Functional_Category, fill = Functional_Category)) +
@@ -200,33 +210,48 @@ pD <- ggplot(df_bar, aes(x = selection_type, y = Count, fill = selection_type)) 
   coord_flip()
 save_custom_plot(pD, paste0(organelle, "_kaks_selection"), plot_format, plot_width, plot_height, plot_dpi)
 
+# Group-level statistics aggregated per sample first (avoids gene x sample pseudoreplication)
 valid_groups <- unique(df_wide_stats$Comparison_Group[df_wide_stats$Comparison_Group != "Unassigned"])
 if (length(valid_groups) >= 2L) {
   stat_df <- df_wide_stats %>% filter(Comparison_Group %in% valid_groups)
-  grp_summary <- stat_df %>%
-    group_by(Comparison_Group) %>%
+  per_sample_kaks <- stat_df %>%
+    group_by(sample, Comparison_Group) %>%
     summarise(
-      n_comparisons = n(),
-      mean_kaks     = round(mean(Ka_Ks, na.rm = TRUE), 4),
-      sd_kaks       = round(sd(Ka_Ks, na.rm = TRUE), 4),
-      median_kaks   = round(median(Ka_Ks, na.rm = TRUE), 4),
+      n_genes     = n(),
+      median_kaks = median(Ka_Ks, na.rm = TRUE),
+      mean_kaks   = mean(Ka_Ks, na.rm = TRUE),
       .groups = "drop"
     )
 
-  test_res <- tryCatch({
-    if (length(valid_groups) == 2L) {
-      wt <- wilcox.test(Ka_Ks ~ Comparison_Group, data = stat_df, exact = FALSE)
-      list(method = "Wilcoxon rank-sum", statistic = unname(wt$statistic), p_value = wt$p.value)
-    } else {
-      kt <- kruskal.test(Ka_Ks ~ Comparison_Group, data = stat_df)
-      list(method = "Kruskal-Wallis", statistic = unname(kt$statistic), p_value = kt$p.value)
-    }
-  }, error = function(e) list(method = "NA", statistic = NA_real_, p_value = NA_real_))
+  grp_summary <- per_sample_kaks %>%
+    group_by(Comparison_Group) %>%
+    summarise(
+      n_samples          = n(),
+      n_gene_comparisons = sum(n_genes),
+      mean_kaks          = round(mean(median_kaks, na.rm = TRUE), 4),
+      sd_kaks            = round(sd(median_kaks, na.rm = TRUE), 4),
+      median_kaks        = round(median(median_kaks, na.rm = TRUE), 4),
+      .groups = "drop"
+    )
+
+  test_res <- if (nrow(per_sample_kaks) >= 4L) {
+    tryCatch({
+      if (length(valid_groups) == 2L) {
+        wt <- wilcox.test(median_kaks ~ Comparison_Group, data = per_sample_kaks, exact = FALSE)
+        list(method = "Wilcoxon rank-sum (per-sample medians)", statistic = unname(wt$statistic), p_value = wt$p.value)
+      } else {
+        kt <- kruskal.test(median_kaks ~ Comparison_Group, data = per_sample_kaks)
+        list(method = "Kruskal-Wallis (per-sample medians)", statistic = unname(kt$statistic), p_value = kt$p.value)
+      }
+    }, error = function(e) list(method = "NA", statistic = NA_real_, p_value = NA_real_))
+  } else {
+    list(method = "Insufficient samples (n < 4)", statistic = NA_real_, p_value = NA_real_)
+  }
 
   grp_summary$test_method    <- test_res$method
   grp_summary$test_statistic <- round(as.numeric(test_res$statistic), 4)
   grp_summary$p_value        <- signif(as.numeric(test_res$p_value), 4)
-  fwrite(grp_summary, paste0(organelle, "_kaks_group_stats.tsv"), sep = "\t")
+  fwrite(grp_summary, paste0(organelle, "_kaks_group_stats.tsv"), sep = "\t", na = "NA")
 
   pE <- ggplot(stat_df, aes(x = Comparison_Group, y = Ka_Ks, fill = Comparison_Group)) +
     geom_boxplot(alpha = 0.7, outlier.shape = NA) +
@@ -238,5 +263,5 @@ if (length(valid_groups) >= 2L) {
   save_custom_plot(pE, paste0(organelle, "_kaks_by_group"), plot_format, plot_width, plot_height, plot_dpi)
 }
 
-cat(sprintf("[KAKS_PLOT] Generated Ka/Ks plots and tidy table for %s (%d comparisons).\n",
-            organelle, nrow(df_wide_stats)))
+cat(sprintf("[KAKS_PLOT] Generated Ka/Ks plots and tidy table for %s (%d comparisons; %d excluded with Ks < %g).\n",
+            organelle, nrow(df_wide_stats), n_low_ks, min_ks))

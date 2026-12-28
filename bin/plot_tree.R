@@ -86,6 +86,8 @@ if (!is.finite(max_x) || max_x <= 0) {
   max_x <- 1.0
 }
 label_offset <- max_x * 0.025
+max_chars    <- max(nchar(tree$tip.label), 10L)
+x_expand     <- max(1.38, 1.15 + max_chars * 0.016)
 
 p <- p + ggtree::geom_text2(
   aes(
@@ -111,11 +113,13 @@ if (use_groups) {
 
 p <- p +
   ggtree::geom_treescale(fontsize = 3.2, linesize = 0.5) +
-  ggplot2::xlim(0, max_x * 1.38)
+  ggplot2::coord_cartesian(xlim = c(0, max_x * x_expand), clip = "off") +
+  theme(plot.margin = margin(t = 8, r = 18, b = 8, l = 8))
 
 n_tips       <- length(tree$tip.label)
-final_height <- max(plot_height, n_tips * 0.40)
+final_height <- max(plot_height, n_tips * 0.45 + 1.2)
+final_width  <- max(plot_width, 9 + max_chars * 0.08)
 
 out_prefix <- paste0(organelle, "_phylogeny_tree")
-save_custom_plot(p, out_prefix, plot_format, plot_width, final_height, plot_dpi)
+save_custom_plot(p, out_prefix, plot_format, final_width, final_height, plot_dpi)
 cat(sprintf("[PHYLO_PLOT] Saved tree figure %s.%s (%d taxa).\n", out_prefix, plot_format, n_tips))

@@ -97,6 +97,7 @@ workflow {
     ch_plot_colors   = Channel.value(plot_colors_file)
 
     def seen_pairs = Collections.synchronizedSet(new HashSet())
+    def row_counter = new java.util.concurrent.atomic.AtomicInteger(0)
 
     input_ch = Channel
         .fromPath(samples_table_file, checkIfExists: true)
@@ -107,6 +108,10 @@ workflow {
             }
 
             def sample_id = row.sample_id.trim()
+            if (sample_id =~ /[\s,\/\\]/) {
+                error "Invalid sample_id '${sample_id}': must not contain whitespace, commas, or path separators."
+            }
+
             def organelle = row.organelle.trim().toLowerCase()
             if (!(organelle in ['plastome', 'mitogenome'])) {
                 error "Invalid organelle '${row.organelle}' for sample '${sample_id}'. Expected 'plastome' or 'mitogenome'."
@@ -122,7 +127,8 @@ workflow {
             def meta = [
                 sample_id: sample_id,
                 organelle: organelle,
-                group    : group
+                group    : group,
+                row_idx  : row_counter.incrementAndGet()
             ]
 
             def fasta = (row.fasta_path && row.fasta_path.trim()) ? resolveInputPath(row.fasta_path) : file("${launchDir}/NO_FASTA_${sample_id}_${organelle}")
@@ -134,7 +140,6 @@ workflow {
 
     PREPARE_GENOME(input_ch)
 
-    // Optional circular orientation relative to separate plastome/mitogenome references
     if (orient_pt || orient_mt) {
         ch_pt_raw = PREPARE_GENOME.out.genome_data.filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
         ch_mt_raw = PREPARE_GENOME.out.genome_data.filter { meta, genome, cds, bed -> meta.organelle == 'mitogenome' }
@@ -149,9 +154,15 @@ workflow {
                 ch_ref_pt = Channel.value(ref_pt_file)
             } else {
                 ch_ref_pt = ch_pt_raw
-                    .filter { meta, genome, cds, bed -> meta.sample_id == orient_pt }
-                    .map { meta, genome, cds, bed -> genome }
-                    .ifEmpty { error "Orientation reference '${orient_pt}' not found as a file or as a plastome sample_id." }
+                    .toList()
+                    .flatMap { items ->
+                        if (items.isEmpty()) return []
+                        def match = items.find { it[0].sample_id == orient_pt }
+                        if (!match) {
+                            error "Orientation reference '${orient_pt}' not found as a file or as a plastome sample_id."
+                        }
+                        return [match[1]]
+                    }
                     .first()
             }
 
@@ -167,9 +178,15 @@ workflow {
                 ch_ref_mt = Channel.value(ref_mt_file)
             } else {
                 ch_ref_mt = ch_mt_raw
-                    .filter { meta, genome, cds, bed -> meta.sample_id == orient_mt }
-                    .map { meta, genome, cds, bed -> genome }
-                    .ifEmpty { error "Orientation reference '${orient_mt}' not found as a file or as a mitogenome sample_id." }
+                    .toList()
+                    .flatMap { items ->
+                        if (items.isEmpty()) return []
+                        def match = items.find { it[0].sample_id == orient_mt }
+                        if (!match) {
+                            error "Orientation reference '${orient_mt}' not found as a file or as a mitogenome sample_id."
+                        }
+                        return [match[1]]
+                    }
                     .first()
             }
 
@@ -206,7 +223,6 @@ workflow {
             }
 
         RSCU_ANALYSIS(ch_all_cds, ch_plot_colors)
-
     }
 
     if ('transgenomes' in selected_modules) {
@@ -225,13 +241,16 @@ workflow {
         TRANSGENOMES(ch_transgenomes_input, ch_plot_colors)
     }
 
-    // Run IR boundary detection for plastomes when 'ir', 'ssr', or 'repeats' is active
-    def need_ir = ('ir' in selected_modules || 'ssr' in selected_modules || 'repeats' in selected_modules)
+    def need_ir = ('ir' in selected_modules || 'ssr' in selected_modules || 'repeats' in selected_modules || 'map' in selected_modules)
     if (need_ir) {
         ch_plastome_ir = ch_genome_data
             .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
 
         IR_BOUNDARIES(ch_plastome_ir)
+
+        ch_ir_beds_list = IR_BOUNDARIES.out.regions_bed
+            .map { sid, bed -> bed }
+            .collect()
 
         if ('ir' in selected_modules) {
             IR_SUMMARY(
@@ -252,12 +271,12 @@ workflow {
 
         ch_plastome_ssr_files = SSR_ANALYSIS.out.sample_csv
             .filter { it[0] == 'plastome' }
-            .map { item -> item.find { x -> x instanceof java.nio.file.Path } }
+            .map { it[1] }
             .collect()
 
         SSR_IR_SUMMARY(
             ch_plastome_ssr_files,
-            IR_BOUNDARIES.out.regions_bed.collect(),
+            ch_ir_beds_list,
             IR_BOUNDARIES.out.sample_tsv.collect(),
             ch_plot_colors,
             ch_samples_table
@@ -274,12 +293,12 @@ workflow {
 
         ch_plastome_rep_files = REPEATS_ANALYSIS.out.sample_csv
             .filter { it[0] == 'plastome' }
-            .map { item -> item.find { x -> x instanceof java.nio.file.Path } }
+            .map { it[1] }
             .collect()
 
         REPEATS_IR_SUMMARY(
             ch_plastome_rep_files,
-            IR_BOUNDARIES.out.regions_bed.collect(),
+            ch_ir_beds_list,
             IR_BOUNDARIES.out.sample_tsv.collect(),
             ch_plot_colors,
             ch_samples_table
@@ -287,28 +306,40 @@ workflow {
     }
 
     if ('map' in selected_modules) {
-        GENOME_MAP(ch_genome_data, ch_plot_colors)
+        ch_pt_map = ch_genome_data
+            .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
+            .map { meta, genome, cds, bed -> tuple(meta.sample_id, meta, genome, cds, bed) }
+            .join(IR_BOUNDARIES.out.regions_bed, by: 0)
+            .map { sid, meta, genome, cds, bed, ir_bed -> tuple(meta, genome, cds, bed, ir_bed) }
+
+        ch_mt_map = ch_genome_data
+            .filter { meta, genome, cds, bed -> meta.organelle == 'mitogenome' }
+            .map { meta, genome, cds, bed ->
+                tuple(meta, genome, cds, bed, file("${launchDir}/NO_IR_BED_${meta.sample_id}"))
+            }
+
+        GENOME_MAP(ch_pt_map.mix(ch_mt_map), ch_plot_colors)
     }
 
     if ('synteny' in selected_modules) {
         ch_pt_syn = ch_genome_data
             .filter { meta, genome, cds, bed -> meta.organelle == 'plastome' }
-            .map { meta, genome, cds, bed -> tuple(meta.sample_id, genome) }
+            .map { meta, genome, cds, bed -> tuple(meta.row_idx, meta.sample_id, genome) }
             .toList()
             .filter { list -> list.size() >= 2 }
             .map { list ->
                 def sorted = list.sort { it[0] }
-                tuple('plastome', sorted.collect { it[0] }, sorted.collect { it[1] })
+                tuple('plastome', sorted.collect { it[1] }, sorted.collect { it[2] })
             }
 
         ch_mt_syn = ch_genome_data
             .filter { meta, genome, cds, bed -> meta.organelle == 'mitogenome' }
-            .map { meta, genome, cds, bed -> tuple(meta.sample_id, genome) }
+            .map { meta, genome, cds, bed -> tuple(meta.row_idx, meta.sample_id, genome) }
             .toList()
             .filter { list -> list.size() >= 2 }
             .map { list ->
                 def sorted = list.sort { it[0] }
-                tuple('mitogenome', sorted.collect { it[0] }, sorted.collect { it[1] })
+                tuple('mitogenome', sorted.collect { it[1] }, sorted.collect { it[2] })
             }
 
         SYNTENY(ch_pt_syn.mix(ch_mt_syn), ch_plot_colors, ch_samples_table)

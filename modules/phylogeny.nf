@@ -19,8 +19,8 @@ process PHYLOGENY {
     path "${organelle}_phylogeny_tree.*", optional: true,  emit: tree_plot
 
     script:
-    def samples_arg  = sample_ids.collect { "\"${it}\"" }.join(' ')
-    def cds_arg      = cds_files.collect  { "\"${it}\"" }.join(' ')
+    def samples_arg  = (sample_ids instanceof Collection ? sample_ids : [sample_ids]).collect { "\"${it}\"" }.join(' ')
+    def cds_arg      = (cds_files  instanceof Collection ? cds_files  : [cds_files]).collect  { "\"${it}\"" }.join(' ')
     def outgroup_val = (organelle == 'plastome') ? params.outgroup_plastome : params.outgroup_mitogenome
     def outgroup_arg = outgroup_val ? "--outgroup \"${outgroup_val}\"" : ""
     def part_arg     = (params.containsKey('phylo_partitioned') && params.phylo_partitioned) ? "--partitioned" : ""
