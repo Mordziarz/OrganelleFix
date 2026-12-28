@@ -80,25 +80,25 @@ normalize_name <- function(header) {
 }
 
 prepare_coding_seq <- function(dna_seq, code) {
-  dna_seq <- gsub("[^A-Z]", "", toupper(dna_seq))
+  dna_seq <- toupper(gsub("[^A-Z]", "", dna_seq))
   n <- nchar(dna_seq)
   if (n < 6L || (n %% 3L != 0L)) return(NULL)
 
-  last_codon <- tolower(substr(dna_seq, n - 2L, n))
+  last_codon <- substr(dna_seq, n - 2L, n)
   last_aa <- suppressWarnings(tryCatch(
     seqinr::translate(seqinr::s2c(last_codon), numcode = code, ambiguous = TRUE),
     error = function(e) NA_character_
   ))
-  if (length(last_aa) == 1L && !is.na(last_aa) && identical(last_aa, "*")) {
+  if (!is.na(last_aa) && identical(last_aa, "*")) {
     dna_seq <- substr(dna_seq, 1L, n - 3L)
   }
   if (nchar(dna_seq) < 3L) return(NULL)
 
   aa_vec <- suppressWarnings(tryCatch(
-    seqinr::translate(seqinr::s2c(tolower(dna_seq)), numcode = code, ambiguous = TRUE),
+    seqinr::translate(seqinr::s2c(dna_seq), numcode = code, ambiguous = TRUE),
     error = function(e) NULL
   ))
-  if (is.null(aa_vec) || any(aa_vec == "*", na.rm = TRUE)) return(NULL)
+  if (is.null(aa_vec) || any(aa_vec == "*")) return(NULL)
 
   list(dna = dna_seq, aa = paste(aa_vec, collapse = ""), len = nchar(dna_seq))
 }
@@ -268,10 +268,6 @@ if (length(target_genes) == 0L) {
   output_list <- lapply(target_genes, compute_gene_rows)
 }
 
-err_items <- Filter(function(x) inherits(x, "try-error"), output_list)
-if (length(err_items) > 0L) {
-  warning(sprintf("[KAKS] %d gene worker(s) failed: %s", length(err_items), as.character(err_items[[1L]])))
-}
 output_list <- Filter(function(x) is.data.frame(x) && nrow(x) > 0L, output_list)
 
 out_file <- paste0(organelle, "_kaks_summary.csv")
