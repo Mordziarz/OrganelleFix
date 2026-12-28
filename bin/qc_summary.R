@@ -25,6 +25,7 @@ if (!file.exists(utils_path)) {
 }
 source(utils_path)
 
+
 organelle      <- parse_arg("--organelle", "organelle")
 length_dev_pct <- as.numeric(parse_arg("--length-dev-pct", "20"))
 plot_colors    <- parse_arg("--plot-colors", "")
@@ -37,10 +38,7 @@ read_tsvs <- function(pattern) {
   files <- sort(list.files(pattern = pattern, full.names = TRUE))
   if (length(files) == 0L) return(data.table())
   dts <- lapply(files, function(f) {
-    tryCatch(
-      fread(f, sep = "\t", colClasses = list(character = c("sample_id", "organelle", "comparison_group"))),
-      error = function(e) NULL
-    )
+    tryCatch(fread(f, sep = "\t", colClasses = list(character = c("sample_id", "organelle", "comparison_group"))), error = function(e) NULL)
   })
   dts <- Filter(function(x) !is.null(x) && nrow(x) > 0L, dts)
   if (length(dts) == 0L) return(data.table())
@@ -59,28 +57,23 @@ if (nrow(issue_dt) == 0L) {
   )
 }
 
-all_samples   <- unique(asm_dt$sample_id)
-n_samples     <- length(all_samples)
+all_samples <- unique(asm_dt$sample_id)
+n_samples   <- length(all_samples)
 sample_groups <- setNames(asm_dt$comparison_group, asm_dt$sample_id)
 
 comp_issues <- list()
 
 if (nrow(cds_dt) > 0L && n_samples >= 2L) {
-  cds_dt[, length_bp := suppressWarnings(as.numeric(length_bp))]
-
-  per_sample_gene <- cds_dt[!is.na(length_bp) & length_bp > 0, .(
-    rep_len = max(length_bp)
-  ), by = .(sample_id, gene)]
-
-  gene_stats <- per_sample_gene[, .(
-    n_present  = .N,
-    median_len = median(rep_len),
-    max_len    = max(rep_len),
-    min_len    = min(rep_len)
+  cds_dt[, length_bp := as.numeric(length_bp)]
+  gene_stats <- cds_dt[!is.na(length_bp) & length_bp > 0, .(
+    n_present  = uniqueN(sample_id),
+    median_len = median(length_bp),
+    max_len    = max(length_bp),
+    min_len    = min(length_bp)
   ), by = gene]
-
+  
   cds_joined <- merge(cds_dt, gene_stats, by = "gene", all.x = TRUE)
-
+  
   if (n_samples >= 3L) {
     outliers <- cds_joined[
       n_present >= 3L & median_len > 0 &
@@ -95,8 +88,7 @@ if (nrow(cds_dt) > 0L && n_samples >= 2L) {
         feature = gene,
         severity = "WARNING",
         issue_type = "ortholog_length_outlier",
-        details = sprintf("CDS '%s' is %d bp vs cohort median %.0f bp (%+.1f%%).",
-                          record_id, as.integer(length_bp), median_len, pct_diff),
+        details = sprintf("CDS '%s' is %d bp vs cohort median %.0f bp (%+.1f%%).", record_id, as.integer(length_bp), median_len, pct_diff),
         suggested_action = "Check for truncated/extended exons or annotation boundary shifts."
       )]
     }
@@ -104,7 +96,7 @@ if (nrow(cds_dt) > 0L && n_samples >= 2L) {
     pair_outliers <- gene_stats[n_present == 2L & max_len > 0 & ((max_len - min_len) / max_len * 100 > length_dev_pct)]
     if (nrow(pair_outliers) > 0L) {
       for (g in pair_outliers$gene) {
-        sub_g <- per_sample_gene[gene == g]
+        sub_g <- cds_dt[gene == g]
         for (sid in unique(sub_g$sample_id)) {
           comp_issues[[length(comp_issues) + 1L]] <- data.table(
             sample_id = sid,
@@ -114,7 +106,7 @@ if (nrow(cds_dt) > 0L && n_samples >= 2L) {
             severity = "WARNING",
             issue_type = "ortholog_length_discrepancy",
             details = sprintf("CDS length differs by >%g%% between the 2 samples (%d vs %d bp).",
-                              length_dev_pct, as.integer(min(sub_g$rep_len)), as.integer(max(sub_g$rep_len))),
+                              length_dev_pct, as.integer(min(sub_g$length_bp)), as.integer(max(sub_g$length_bp))),
             suggested_action = "Compare CDS boundaries between both samples."
           )
         }
@@ -122,11 +114,11 @@ if (nrow(cds_dt) > 0L && n_samples >= 2L) {
     }
   }
 
+  
   if (n_samples >= 3L) {
-    min_core <- if (n_samples == 3L) 2L else as.integer(ceiling(0.7 * n_samples))
-    core_genes <- gene_stats[n_present >= min_core & n_present < n_samples, gene]
+    core_genes <- gene_stats[n_present >= ceiling(0.7 * n_samples) & n_present < n_samples, gene]
     for (g in core_genes) {
-      present_s <- unique(per_sample_gene[gene == g, sample_id])
+      present_s <- unique(cds_dt[gene == g, sample_id])
       missing_s <- setdiff(all_samples, present_s)
       for (ms in missing_s) {
         comp_issues[[length(comp_issues) + 1L]] <- data.table(
@@ -172,6 +164,7 @@ if (nrow(asm_dt) > 0L) {
   }
 }
 
+
 fwrite(asm_dt,   paste0(organelle, "_qc_assembly_summary.tsv"), sep = "\t")
 fwrite(issue_dt, paste0(organelle, "_curation_report.tsv"),     sep = "\t")
 
@@ -196,23 +189,24 @@ if (nrow(cds_dt) > 0L && n_samples > 0L) {
       cds_dt[len_warn, on = .(sample_id, gene), status := fifelse(status == "ERROR", "ERROR", "WARNING")]
     }
   }
-
+  
   cds_worst <- cds_dt[, .(
     status = status[which.max(status_priority[status])]
   ), by = .(sample_id, gene)]
 
+  
   grid_dt <- CJ(sample_id = sort(all_samples), gene = sort(unique(cds_dt$gene)))
   grid_dt <- merge(grid_dt, cds_worst, by = c("sample_id", "gene"), all.x = TRUE)
   grid_dt[is.na(status), status := "ABSENT"]
   grid_dt[, status := factor(status, levels = c("OK", "INFO", "WARNING", "ERROR", "ABSENT"))]
-
+  
   wide_mat <- dcast(grid_dt, gene ~ sample_id, value.var = "status")
   fwrite(wide_mat, paste0(organelle, "_gene_presence_matrix.tsv"), sep = "\t")
-
-  n_genes   <- uniqueN(grid_dt$gene)
+  
+  n_genes <- uniqueN(grid_dt$gene)
   hm_width  <- max(plot_width,  min(28, 3 + n_genes * 0.16))
   hm_height <- max(plot_height, min(20, 2.5 + n_samples * 0.35))
-
+  
   p_hm <- ggplot(grid_dt, aes(x = gene, y = sample_id, fill = status)) +
     geom_tile(color = "white", linewidth = 0.25) +
     scale_fill_manual(values = qc_colors, drop = FALSE) +
@@ -226,7 +220,7 @@ if (nrow(cds_dt) > 0L && n_samples > 0L) {
       axis.text.y = element_text(face = "italic"),
       panel.grid = element_blank()
     )
-
+  
   save_custom_plot(p_hm, paste0(organelle, "_qc_gene_status_heatmap"), plot_format, hm_width, hm_height, plot_dpi)
 } else {
   fwrite(data.table(gene = character()), paste0(organelle, "_gene_presence_matrix.tsv"), sep = "\t")
@@ -239,7 +233,7 @@ if (nrow(asm_dt) > 0L) {
   } else {
     data.table(sample_id = all_samples, comparison_group = asm_dt$comparison_group, severity = "INFO", N = 0L)
   }
-
+  
   bar_grid <- merge(
     CJ(sample_id = all_samples, severity = sev_levels),
     asm_dt[, .(sample_id, comparison_group)],
@@ -248,7 +242,7 @@ if (nrow(asm_dt) > 0L) {
   bar_dt <- merge(bar_grid, bar_dt[, .(sample_id, severity, N)], by = c("sample_id", "severity"), all.x = TRUE)
   bar_dt[is.na(N), N := 0L]
   bar_dt[, severity := factor(severity, levels = sev_levels)]
-
+  
   p_bar <- ggplot(bar_dt, aes(x = sample_id, y = N, fill = severity)) +
     geom_col(position = "stack", width = 0.65) +
     coord_flip() +
@@ -259,12 +253,12 @@ if (nrow(asm_dt) > 0L) {
       x = "Sample", y = "Number of Flagged Issues", fill = "Severity"
     ) +
     theme(axis.text.y = element_text(face = "italic"))
-
+  
   n_groups <- uniqueN(bar_dt$comparison_group)
   if (n_groups >= 2L && !all(bar_dt$comparison_group == "Unassigned")) {
     p_bar <- p_bar + facet_grid(comparison_group ~ ., scales = "free_y", space = "free_y")
   }
-
+  
   save_custom_plot(p_bar, paste0(organelle, "_qc_issues_overview"), plot_format, plot_width, plot_height, plot_dpi)
 }
 

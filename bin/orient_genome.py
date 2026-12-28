@@ -2,22 +2,21 @@
 import argparse
 import csv
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from Bio import SeqIO
+from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
 
 def parse_arguments():
     p = argparse.ArgumentParser(
-        description="Re-orient a circular organellar genome FASTA, BED, and CDS location metadata to match a reference."
+        description="Re-orient a circular organellar genome FASTA and BED to match a reference start and strand."
     )
     p.add_argument("--fasta", required=True, help="Input genome FASTA")
     p.add_argument("--bed", required=True, help="Input 6-column annotation BED")
-    p.add_argument("--cds", default=None, help="Input CDS FASTA (optional; updates location metadata)")
     p.add_argument("--reference", required=True, help="Reference genome FASTA")
     p.add_argument("--sample-id", required=True, help="Sample identifier")
     p.add_argument("--organelle", required=True, help="Organelle type (plastome/mitogenome)")
@@ -25,14 +24,13 @@ def parse_arguments():
     p.add_argument("--min-identity", type=float, default=70.0, help="Minimum BLAST identity (%) for anchor hit")
     p.add_argument("--min-hit-len", type=int, default=300, help="Minimum BLAST alignment length (bp) for anchor hit")
     p.add_argument("--out-fasta", required=True, help="Output oriented FASTA")
-    p.add_argument("--out-cds", default=None, help="Output CDS FASTA with updated location coordinates")
     p.add_argument("--out-bed", required=True, help="Output oriented BED")
     p.add_argument("--out-report", required=True, help="Output orientation summary TSV")
-    p.add_argument("--threads", type=int, default=1, help="Unused with -subject; retained for CLI compatibility")
+    p.add_argument("--threads", type=int, default=1, help="CPU threads for BLAST")
     return p.parse_args()
 
 
-def run_blast(query_fa, subject_fa):
+def run_blast(query_fa, subject_fa, threads):
     if not shutil.which("blastn"):
         print("[ERROR] blastn not found in PATH.", file=sys.stderr)
         sys.exit(1)
@@ -48,13 +46,11 @@ def run_blast(query_fa, subject_fa):
             "-dust", "no",
             "-soft_masking", "false",
             "-evalue", "1e-5",
+            "-num_threads", str(max(1, threads)),
             "-outfmt", "6 qstart qend sstart send length pident bitscore",
             "-out", out_path,
         ]
-        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        if res.returncode != 0:
-            print(f"[ERROR] blastn failed (code {res.returncode}): {res.stderr.strip()}", file=sys.stderr)
-            sys.exit(res.returncode)
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         hits = []
         if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
@@ -78,7 +74,7 @@ def run_blast(query_fa, subject_fa):
             os.remove(out_path)
 
 
-def find_orientation(query_seq, ref_seq, anchor_len, min_identity, min_hit_len):
+def find_orientation(query_seq, ref_seq, anchor_len, min_identity, min_hit_len, threads):
     """Find strand and 0-based left-rotation shift aligning query_seq to ref_seq origin."""
     L = len(query_seq)
     if str(query_seq).upper() == str(ref_seq).upper():
@@ -104,8 +100,7 @@ def find_orientation(query_seq, ref_seq, anchor_len, min_identity, min_hit_len):
         with open(anc_fa, "w") as fh:
             fh.write(f">ref_anchor\n{str(ref_seq[:anc_n]).upper()}\n")
 
-        # 1. Primary pass: align reference prefix (origin anchor) against doubled circular query
-        hits = run_blast(anc_fa, q2_fa)
+        hits = run_blast(anc_fa, q2_fa, threads)
         valid = [h for h in hits if h["length"] >= min_hit_len and h["pident"] >= min_identity]
         anchor_mode = "origin_prefix"
 
@@ -115,10 +110,9 @@ def find_orientation(query_seq, ref_seq, anchor_len, min_identity, min_hit_len):
             near_top = [h for h in valid if h["bitscore"] >= top_score * 0.75]
             best = min(near_top, key=lambda h: (h["qstart"], -h["bitscore"]))
         else:
-            # 2. Fallback pass: full reference vs doubled query (filter strong blocks before qstart tie-break)
             with open(full_fa, "w") as fh:
                 fh.write(f">ref_full\n{str(ref_seq).upper()}\n")
-            hits = run_blast(full_fa, q2_fa)
+            hits = run_blast(full_fa, q2_fa, threads)
             valid = [h for h in hits if h["length"] >= min_hit_len and h["pident"] >= min_identity]
             anchor_mode = "full_genome_fallback"
 
@@ -133,9 +127,8 @@ def find_orientation(query_seq, ref_seq, anchor_len, min_identity, min_hit_len):
                     "ref_qstart": "NA",
                 }
 
-            top_score = max(h["bitscore"] for h in valid)
-            near_top = [h for h in valid if h["bitscore"] >= top_score * 0.75]
-            best = min(near_top, key=lambda h: (h["qstart"], -h["bitscore"]))
+            valid.sort(key=lambda h: (h["qstart"], -h["bitscore"]))
+            best = valid[0]
 
         rev_comp = best["sstart"] > best["send"]
         if not rev_comp:
@@ -225,39 +218,6 @@ def transform_bed(in_bed, out_bed, target_chrom, genome_len, rev_comp, shift):
     return split_count
 
 
-def transform_cds_locations(in_cds, out_cds, genome_len, rev_comp, shift):
-    if not in_cds or not out_cds:
-        return
-    if not os.path.exists(in_cds) or os.path.getsize(in_cds) == 0:
-        open(out_cds, "w").close()
-        return
-
-    if not rev_comp and shift == 0:
-        shutil.copyfile(in_cds, out_cds)
-        return
-
-    loc_re = re.compile(r"location=\[(\d+):(\d+)\]")
-    updated = []
-    for rec in SeqIO.parse(in_cds, "fasta"):
-        desc = rec.description
-        m = loc_re.search(desc)
-        if m:
-            s = max(0, min(genome_len, int(m.group(1))))
-            e = max(0, min(genome_len, int(m.group(2))))
-            if e < s:
-                s, e = e, s
-            if rev_comp:
-                s, e = genome_len - e, genome_len - s
-            w = e - s
-            ns = (s - shift) % genome_len if shift > 0 else s
-            ne = min(genome_len, ns + w)
-            desc = loc_re.sub(f"location=[{ns}:{ne}]", desc, count=1)
-        rec.description = desc
-        updated.append(rec)
-
-    SeqIO.write(updated, out_cds, "fasta")
-
-
 def write_report(report_path, row):
     fieldnames = [
         "sample_id", "organelle", "chromosome", "genome_bp",
@@ -285,11 +245,6 @@ def main():
             shutil.copyfile(args.bed, args.out_bed)
         else:
             open(args.out_bed, "w").close()
-        if args.cds and args.out_cds:
-            if os.path.exists(args.cds):
-                shutil.copyfile(args.cds, args.out_cds)
-            else:
-                open(args.out_cds, "w").close()
         write_report(args.out_report, {
             "sample_id": args.sample_id,
             "organelle": args.organelle,
@@ -318,6 +273,7 @@ def main():
         anchor_len=args.anchor_len,
         min_identity=args.min_identity,
         min_hit_len=args.min_hit_len,
+        threads=args.threads,
     )
 
     rev_comp = res["reverse_complement"]
@@ -331,7 +287,6 @@ def main():
     SeqIO.write([out_rec], args.out_fasta, "fasta")
 
     split_cnt = transform_bed(args.bed, args.out_bed, q_rec.id, L, rev_comp, shift)
-    transform_cds_locations(args.cds, args.out_cds, L, rev_comp, shift)
 
     write_report(args.out_report, {
         "sample_id": args.sample_id,

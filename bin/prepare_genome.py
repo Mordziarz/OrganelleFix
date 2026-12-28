@@ -241,12 +241,13 @@ def clean_gene_key(name):
 
 
 def is_valid_file(path):
-    if not path or path == "None":
-        return False
-    bn = os.path.basename(path)
-    if bn.startswith(("NO_FASTA_", "NO_GBK_", "NO_BED_")):
-        return False
-    return os.path.isfile(path) and os.path.getsize(path) > 0
+    return (
+        path
+        and path != "None"
+        and os.path.exists(path)
+        and "NO_" not in os.path.basename(path)
+        and os.path.getsize(path) > 0
+    )
 
 
 def standardize_contig_ids(records, sample_id, organelle):
@@ -264,14 +265,12 @@ def standardize_contig_ids(records, sample_id, organelle):
     return new_records, id_map
 
 
-def extract_subseq(seq_rec, start, end, strand):
+def extract_circular_seq(seq_rec, start, end, strand):
     try:
-        L = len(seq_rec.seq)
-        cs = max(0, min(L, start))
-        ce = max(0, min(L, end))
-        if ce <= cs:
-            return Seq("")
-        sub_seq = seq_rec.seq[cs:ce]
+        if start <= end:
+            sub_seq = seq_rec.seq[start:end]
+        else:
+            sub_seq = seq_rec.seq[start:] + seq_rec.seq[:end]
         if strand == "-":
             sub_seq = sub_seq.reverse_complement()
         return sub_seq
@@ -279,7 +278,7 @@ def extract_subseq(seq_rec, start, end, strand):
         return Seq("")
 
 
-def cluster_bed_exons(entries, seq_len, max_intron_gap=10000):
+def cluster_bed_exons(entries, max_intron_gap=10000):
     ordered = sorted(entries, key=lambda x: (x["start"], x["end"]))
     clusters = []
     curr_cluster = [ordered[0]]
@@ -295,11 +294,6 @@ def cluster_bed_exons(entries, seq_len, max_intron_gap=10000):
             curr_end = entry["end"]
 
     clusters.append(curr_cluster)
-
-    if len(clusters) >= 2 and clusters[0][0]["start"] == 0 and clusters[-1][-1]["end"] == seq_len:
-        wrapped = clusters[-1] + clusters[0]
-        clusters = [wrapped] + clusters[1:-1]
-
     return clusters
 
 
@@ -558,8 +552,7 @@ def main():
 
         with open(args.bed, "r") as f:
             for line in f:
-                sline = line.strip()
-                if not sline or sline.startswith("#") or sline.startswith(("track ", "browser ")):
+                if line.startswith("#") or not line.strip():
                     continue
                 parts = line.rstrip("\n").split("\t")
                 if len(parts) < 4:
@@ -606,7 +599,6 @@ def main():
 
         for (chrom, gkey, strand), entries in cds_groups.items():
             seq_rec = genome_dict[chrom]
-            seq_len = len(seq_rec.seq)
             spans = sorted(
                 gene_spans.get((chrom, gkey, strand), []),
                 key=lambda sp: (sp[1] - sp[0], sp[0]),
@@ -630,48 +622,31 @@ def main():
                 for sp in sorted(assigned.keys()):
                     clusters.append(assigned[sp])
                 if unassigned:
-                    clusters.extend(cluster_bed_exons(unassigned, seq_len, max_intron_gap=args.max_intron_gap))
-
-                # Merge origin-wrapped split spans if two clusters abut 0 and seq_len
-                if len(clusters) >= 2:
-                    c_start0 = [i for i, c in enumerate(clusters) if min(x["start"] for x in c) == 0]
-                    c_endL   = [i for i, c in enumerate(clusters) if max(x["end"] for x in c) == seq_len]
-                    if len(c_start0) == 1 and len(c_endL) == 1 and c_start0[0] != c_endL[0]:
-                        i0, iL = c_start0[0], c_endL[0]
-                        wrapped = sorted(clusters[iL], key=lambda x: x["start"]) + sorted(clusters[i0], key=lambda x: x["start"])
-                        clusters = [wrapped] + [c for idx, c in enumerate(clusters) if idx not in (i0, iL)]
+                    clusters.extend(cluster_bed_exons(unassigned, max_intron_gap=args.max_intron_gap))
             else:
-                clusters = cluster_bed_exons(entries, seq_len, max_intron_gap=args.max_intron_gap)
+                clusters = cluster_bed_exons(entries, max_intron_gap=args.max_intron_gap)
 
             for cluster in clusters:
-                is_wrapped = (
-                    len(cluster) >= 2
-                    and cluster[0]["start"] > cluster[-1]["start"]
-                    and any(x["start"] == 0 for x in cluster)
-                    and any(x["end"] == seq_len for x in cluster)
-                )
-                if is_wrapped:
-                    ordered_cluster = list(reversed(cluster)) if strand == "-" else list(cluster)
-                elif strand == "-":
-                    ordered_cluster = sorted(cluster, key=lambda x: x["start"], reverse=True)
+                if strand == "-":
+                    cluster.sort(key=lambda x: x["start"], reverse=True)
                 else:
-                    ordered_cluster = sorted(cluster, key=lambda x: x["start"])
+                    cluster.sort(key=lambda x: x["start"])
 
                 full_cds_seq = Seq("")
-                for entry in ordered_cluster:
-                    full_cds_seq += extract_subseq(seq_rec, entry["start"], entry["end"], strand)
+                for entry in cluster:
+                    full_cds_seq += extract_circular_seq(seq_rec, entry["start"], entry["end"], strand)
 
                 if len(full_cds_seq) == 0:
                     continue
 
                 copy_counts[gkey] += 1
                 copy_idx = copy_counts[gkey]
-                min_start = min(e["start"] for e in ordered_cluster)
-                max_end = max(e["end"] for e in ordered_cluster)
-                orig_name = ordered_cluster[0]["name"]
+                min_start = min(e["start"] for e in cluster)
+                max_end = max(e["end"] for e in cluster)
+                orig_name = cluster[0]["name"]
 
                 fid = f"{chrom}_{orig_name}_CDS_copy{copy_idx}_{min_start}_{max_end}_{strand}"
-                desc = f"gene={orig_name} type=CDS copy={copy_idx} exons={len(ordered_cluster)} location=[{min_start}:{max_end}]"
+                desc = f"gene={orig_name} type=CDS copy={copy_idx} exons={len(cluster)} location=[{min_start}:{max_end}]"
                 cds_records.append(SeqRecord(full_cds_seq, id=fid, description=desc))
     else:
         print(

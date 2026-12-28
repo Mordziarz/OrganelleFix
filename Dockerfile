@@ -38,9 +38,7 @@ RUN mamba install -y -c conda-forge -c bioconda \
     r-data.table \
     r-base \
     r-ggplot2 \
-    r-ggridges \
     r-dplyr \
-    r-tidyr \
     r-seqinr \
     r-rstatix \
     r-ggpubr \

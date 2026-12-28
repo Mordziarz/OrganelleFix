@@ -91,6 +91,7 @@ gen_dt[, track_label := ifelse(
   sprintf("%s\n(%.1f kb)", sample_id, len_kb)
 )]
 
+# 1. Stacked collinearity ribbon plot across adjacent genomes
 bar_h <- 0.085
 y_map <- setNames(gen_dt$y_pos, gen_dt$sample_id)
 
@@ -127,6 +128,7 @@ if (nrow(lnk_dt) > 0L) {
   }
 }
 
+# Contig break markers for multi-contig assemblies
 brk_list <- list()
 if ("contig_breaks_bp" %in% names(gen_dt)) {
   for (i in seq_len(nrow(gen_dt))) {
@@ -205,6 +207,7 @@ rib_width  <- max(plot_width, 12)
 rib_height <- max(plot_height, n_sp * 1.15 + 1.4)
 save_custom_plot(p_rib, paste0(organelle, "_synteny_ribbons"), plot_format, rib_width, rib_height, plot_dpi)
 
+# 2. Pairwise synteny dotplots (faceted)
 if (nrow(pw_dt) > 0L) {
   pw_dt[, `:=`(
     qstart = as.numeric(qstart) / 1000,

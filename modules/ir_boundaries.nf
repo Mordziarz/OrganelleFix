@@ -8,9 +8,9 @@ process IR_BOUNDARIES {
     tuple val(meta), path(genome), path(cds), path(bed)
 
     output:
-    path "${meta.sample_id}_ir_boundaries.tsv",                          emit: sample_tsv
-    path "${meta.sample_id}_ir_junction_genes.tsv",                      emit: junction_genes_tsv
-    tuple val(meta.sample_id), path("${meta.sample_id}_ir_regions.bed"), emit: regions_bed
+    path "${meta.sample_id}_ir_boundaries.tsv",     emit: sample_tsv
+    path "${meta.sample_id}_ir_junction_genes.tsv", emit: junction_genes_tsv
+    path "${meta.sample_id}_ir_regions.bed",        emit: regions_bed
 
     script:
     """
@@ -21,7 +21,8 @@ process IR_BOUNDARIES {
         --min-len ${params.ir_min_len} \
         --min-identity ${params.ir_min_identity} \
         --max-gap ${params.ir_max_gap} \
-        --junction-window ${params.ir_junction_window}
+        --junction-window ${params.ir_junction_window} \
+        --threads ${task.cpus}
     """
 }
 
@@ -37,9 +38,9 @@ process IR_SUMMARY {
     path samples_table_csv
 
     output:
-    path "plastome_ir_boundaries.tsv",                  emit: summary_tsv
-    path "plastome_ir_group_stats.tsv", optional: true, emit: group_stats
-    path "plastome_ir_*.*",                             emit: plots
+    path "plastome_ir_boundaries.tsv",                   emit: summary_tsv
+    path "plastome_ir_group_stats.tsv", optional: true,  emit: group_stats
+    path "plastome_ir_*.*",                              emit: plots
 
     script:
     """
@@ -72,9 +73,9 @@ process SSR_IR_SUMMARY {
     path "plastome_ssr_ir_*.*",          optional: true, emit: plots
 
     script:
-    def feat_arg = (ssr_files instanceof Collection ? ssr_files : [ssr_files]).collect { it.toString() }.join(',')
-    def bed_arg  = (ir_beds   instanceof Collection ? ir_beds   : [ir_beds]).collect   { it.toString() }.join(',')
-    def tsv_arg  = (ir_tsvs   instanceof Collection ? ir_tsvs   : [ir_tsvs]).collect   { it.toString() }.join(',')
+    def feat_arg = ssr_files.collect { it.toString() }.join(',')
+    def bed_arg  = ir_beds.collect   { it.toString() }.join(',')
+    def tsv_arg  = ir_tsvs.collect   { it.toString() }.join(',')
 
     """
     Rscript ${projectDir}/bin/annotate_ir_features.R \
@@ -110,9 +111,9 @@ process REPEATS_IR_SUMMARY {
     path "plastome_repeats_ir_*.*",          optional: true, emit: plots
 
     script:
-    def feat_arg = (repeat_files instanceof Collection ? repeat_files : [repeat_files]).collect { it.toString() }.join(',')
-    def bed_arg  = (ir_beds      instanceof Collection ? ir_beds      : [ir_beds]).collect      { it.toString() }.join(',')
-    def tsv_arg  = (ir_tsvs      instanceof Collection ? ir_tsvs      : [ir_tsvs]).collect      { it.toString() }.join(',')
+    def feat_arg = repeat_files.collect { it.toString() }.join(',')
+    def bed_arg  = ir_beds.collect      { it.toString() }.join(',')
+    def tsv_arg  = ir_tsvs.collect      { it.toString() }.join(',')
 
     """
     Rscript ${projectDir}/bin/annotate_ir_features.R \

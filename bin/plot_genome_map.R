@@ -27,7 +27,6 @@ source(utils_path)
 fasta_file   <- parse_arg("--fasta")
 cds_file     <- parse_arg("--cds", "")
 bed_file     <- parse_arg("--bed", "")
-ir_bed_file  <- parse_arg("--ir-bed", "")
 sample_id    <- parse_arg("--sample-id", "sample")
 organelle    <- tolower(trimws(parse_arg("--organelle", "plastome")))
 gc_window    <- as.integer(parse_arg("--gc-window", "500"))
@@ -215,25 +214,6 @@ for (i in seq_along(seqs)) {
 }
 gc_df <- if (length(gc_list) > 0L) do.call(rbind, gc_list) else data.frame()
 
-load_ir_bed <- function(path, valid_chrs) {
-  if (is.null(path) || !nzchar(path) || startsWith(basename(path), "NO_IR_BED_")) return(NULL)
-  if (!file.exists(path) || file.info(path)$size == 0) return(data.frame())
-  bdt <- tryCatch(fread(path, sep = "\t", header = FALSE, showProgress = FALSE), error = function(e) data.table())
-  if (nrow(bdt) == 0L || ncol(bdt) < 4L) return(data.frame())
-  df <- data.frame(
-    chr    = trimws(as.character(bdt$V1)),
-    start  = suppressWarnings(as.numeric(bdt$V2)),
-    end    = suppressWarnings(as.numeric(bdt$V3)),
-    region = trimws(as.character(bdt$V4)),
-    stringsAsFactors = FALSE
-  )
-  df <- df[!is.na(df$start) & !is.na(df$end) & df$end > df$start, , drop = FALSE]
-  if (nrow(df) > 0L && !(df$chr[1L] %in% valid_chrs) && length(valid_chrs) == 1L) {
-    df$chr <- valid_chrs[1L]
-  }
-  df[df$chr %in% valid_chrs, , drop = FALSE]
-}
-
 detect_plastome_ir_regions <- function(fa_path, chr_name, genome_len, min_len, min_id) {
   blastn_bin <- Sys.which("blastn")
   if (!nzchar(blastn_bin) || genome_len < min_len * 2L) return(NULL)
@@ -307,12 +287,7 @@ detect_plastome_ir_regions <- function(fa_path, chr_name, genome_len, min_len, m
 
 ir_df <- NULL
 if (organelle %in% c("plastome", "chloroplast", "plastid", "cp") && nrow(sectors_df) == 1L) {
-  loaded_ir <- load_ir_bed(ir_bed_file, sectors_df$chr)
-  if (!is.null(loaded_ir)) {
-    ir_df <- if (nrow(loaded_ir) > 0L) loaded_ir else NULL
-  } else {
-    ir_df <- detect_plastome_ir_regions(fasta_file, sectors_df$chr[1L], sectors_df$end[1L], ir_min_len, ir_min_id)
-  }
+  ir_df <- detect_plastome_ir_regions(fasta_file, sectors_df$chr[1L], sectors_df$end[1L], ir_min_len, ir_min_id)
 }
 
 map_width  <- max(plot_width, 12.5)
@@ -320,7 +295,6 @@ map_height <- max(plot_height, 9.5)
 out_prefix <- paste0(sample_id, "_", organelle, "_genome_map")
 
 open_plot_device(out_prefix, plot_format, map_width, map_height, plot_dpi)
-on.exit(if (dev.cur() > 1L) dev.off(), add = TRUE)
 
 layout(matrix(c(1, 2), nrow = 1), widths = c(3.35, 1.35))
 par(mar = c(0.4, 0.4, 0.4, 0.4), xpd = NA)
@@ -552,5 +526,6 @@ legend(
   y.intersp = 1.15
 )
 
+dev.off()
 cat(sprintf("[GENOME_MAP] Saved circular map %s.%s (%s bp, %d CDS | %d tRNA | %d rRNA).\n",
             out_prefix, plot_format, format(total_bp, big.mark = ","), n_cds, n_trna, n_rrna))
