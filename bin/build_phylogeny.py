@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import sys
 from Bio import SeqIO
-from Bio.Data import CodonTable
 from Bio.Seq import Seq
 
 
@@ -44,12 +43,12 @@ def normalize_name(header):
     return cleaned if cleaned else "unnamed"
 
 
-def evaluate_cds(seq_str, genetic_code, stop_codons):
+def evaluate_cds(seq_str, genetic_code):
     dna = re.sub(r"[^A-Z]", "", seq_str.upper())
     if len(dna) < 6 or len(dna) % 3 != 0:
         return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna)}
 
-    trimmed = dna[:-3] if dna[-3:] in stop_codons else dna
+    trimmed = dna[:-3] if dna[-3:] in ("TAA", "TAG", "TGA") else dna
     if len(trimmed) < 3:
         return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna)}
 
@@ -64,7 +63,7 @@ def evaluate_cds(seq_str, genetic_code, stop_codons):
     return {"dna": trimmed, "aa": aa, "valid_codon": True, "len": len(trimmed)}
 
 
-def parse_cds(fasta_path, genetic_code, stop_codons):
+def parse_cds(fasta_path, genetic_code):
     genes = {}
     if not os.path.exists(fasta_path) or os.path.getsize(fasta_path) == 0:
         return genes
@@ -73,13 +72,16 @@ def parse_cds(fasta_path, genetic_code, stop_codons):
         gname = normalize_name(rec.description)
         if gname == "unnamed":
             continue
-        entry = evaluate_cds(str(rec.seq), genetic_code, stop_codons)
+        entry = evaluate_cds(str(rec.seq), genetic_code)
         if entry["len"] == 0:
             continue
 
         prev = genes.get(gname)
-        if prev is None or (entry["valid_codon"], entry["len"]) > (prev["valid_codon"], prev["len"]):
+        if prev is None:
             genes[gname] = entry
+        else:
+            if (entry["valid_codon"], entry["len"]) > (prev["valid_codon"], prev["len"]):
+                genes[gname] = entry
 
     return genes
 
@@ -113,41 +115,40 @@ def align_gene(gene, present_samples, sample_data, threads):
     if all_codon_valid:
         tmp_in = f"temp_{gene}.faa"
         tmp_out = f"aligned_{gene}.faa"
-        try:
-            with open(tmp_in, "w") as fh:
-                for s in present_samples:
-                    fh.write(f">{s}\n{sample_data[s][gene]['aa']}\n")
-            run_mafft(tmp_in, tmp_out, threads)
-
-            aln_dna = {}
-            ok = True
-            for rec in SeqIO.parse(tmp_out, "fasta"):
-                bt = back_translate(str(rec.seq).upper(), sample_data[rec.id][gene]["dna"])
-                if bt is None:
-                    ok = False
-                    break
-                aln_dna[rec.id] = bt
-
-            if ok and len(aln_dna) == len(present_samples):
-                return aln_dna, "codon"
-        finally:
-            for fp in (tmp_in, tmp_out):
-                if os.path.exists(fp):
-                    os.remove(fp)
-
-    tmp_in = f"temp_{gene}.fna"
-    tmp_out = f"aligned_{gene}.fna"
-    try:
         with open(tmp_in, "w") as fh:
             for s in present_samples:
-                fh.write(f">{s}\n{sample_data[s][gene]['dna']}\n")
+                fh.write(f">{s}\n{sample_data[s][gene]['aa']}\n")
         run_mafft(tmp_in, tmp_out, threads)
-        aln_dna = {rec.id: str(rec.seq).upper() for rec in SeqIO.parse(tmp_out, "fasta")}
-        return aln_dna, "nucleotide"
-    finally:
+
+        aln_dna = {}
+        ok = True
+        for rec in SeqIO.parse(tmp_out, "fasta"):
+            bt = back_translate(str(rec.seq).upper(), sample_data[rec.id][gene]["dna"])
+            if bt is None:
+                ok = False
+                break
+            aln_dna[rec.id] = bt
+
         for fp in (tmp_in, tmp_out):
             if os.path.exists(fp):
                 os.remove(fp)
+
+        if ok and len(aln_dna) == len(present_samples):
+            return aln_dna, "codon"
+
+    tmp_in = f"temp_{gene}.fna"
+    tmp_out = f"aligned_{gene}.fna"
+    with open(tmp_in, "w") as fh:
+        for s in present_samples:
+            fh.write(f">{s}\n{sample_data[s][gene]['dna']}\n")
+    run_mafft(tmp_in, tmp_out, threads)
+
+    aln_dna = {rec.id: str(rec.seq).upper() for rec in SeqIO.parse(tmp_out, "fasta")}
+    for fp in (tmp_in, tmp_out):
+        if os.path.exists(fp):
+            os.remove(fp)
+
+    return aln_dna, "nucleotide"
 
 
 def detect_iqtree_binary():
@@ -163,12 +164,10 @@ def main():
         print("[ERROR] The number of samples does not match the number of CDS files!", file=sys.stderr)
         sys.exit(1)
 
-    stop_codons = set(CodonTable.unambiguous_dna_by_id[args.genetic_code].stop_codons)
-
     sample_data = {}
     all_gene_names = set()
     for sample, cds_path in zip(args.samples, args.cds_files):
-        parsed = parse_cds(cds_path, args.genetic_code, stop_codons)
+        parsed = parse_cds(cds_path, args.genetic_code)
         sample_data[sample] = parsed
         all_gene_names.update(parsed.keys())
         print(f"[PHYLO] Sample {sample}: {len(parsed)} unique genes parsed from {cds_path}")
@@ -264,15 +263,11 @@ def main():
         print("[ERROR] Neither 'iqtree3', 'iqtree2', nor 'iqtree' binary found in PATH!", file=sys.stderr)
         sys.exit(1)
 
-    model_arg = args.model
-    if args.partitioned and model_arg.upper() == "MFP":
-        model_arg = "MFP+MERGE"
-
     iqtree_cmd = [
         iqtree_bin,
         "-s", supermatrix_file,
         "-st", "DNA",
-        "-m", model_arg,
+        "-m", args.model,
         "-nt", str(max(1, args.threads)),
         "-pre", f"{args.organelle}_iqtree",
         "-redo",
@@ -280,9 +275,9 @@ def main():
 
     if args.partitioned:
         iqtree_cmd.extend(["-p", partitions_file])
-        print(f"[PHYLO] Partitioned mode enabled (-p {partitions_file}, -m {model_arg}).")
+        print(f"[PHYLO] Partitioned mode enabled (-p {partitions_file}).")
     else:
-        print(f"[PHYLO] Unpartitioned supermatrix mode (-m {model_arg}).")
+        print("[PHYLO] Unpartitioned supermatrix mode (pass --partitioned to use gene partitions).")
 
     if args.bootstrap > 0:
         if n_samples >= 4:

@@ -9,15 +9,15 @@ process PI_DIVERSITY {
     path plot_colors_csv
 
     output:
-    path "${organelle}_pi_diversity.tsv",                             emit: summary_tsv
-    path "${organelle}_pi_hotspots.tsv",             optional: true,  emit: hotspots_tsv
-    path "${organelle}_pi_gene_windows.tsv",         optional: true,  emit: gene_windows_tsv
+    path "${organelle}_pi_diversity.tsv",                           emit: summary_tsv
+    path "${organelle}_pi_hotspots.tsv",           optional: true,  emit: hotspots_tsv
+    path "${organelle}_pi_gene_windows.tsv",       optional: true,  emit: gene_windows_tsv
     path "${organelle}_pi_sliding_window_per_gene.*", optional: true, emit: overview_plot
-    path "per_gene_sliding_windows",                 optional: true,  emit: per_gene_plots
+    path "per_gene_sliding_windows",               optional: true,  emit: per_gene_plots
 
     script:
-    def samples_arg  = (sample_ids instanceof Collection ? sample_ids : [sample_ids]).collect { "\"${it}\"" }.join(' ')
-    def cds_arg      = (cds_files  instanceof Collection ? cds_files  : [cds_files]).collect  { "\"${it}\"" }.join(' ')
+    def samples_arg  = sample_ids.collect { "\"${it}\"" }.join(' ')
+    def cds_arg      = cds_files.collect  { "\"${it}\"" }.join(' ')
     def genetic_code = (organelle == 'plastome') ? params.qc_plastome_code : params.qc_mitogenome_code
 
     """

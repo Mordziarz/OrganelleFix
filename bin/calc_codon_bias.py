@@ -70,19 +70,17 @@ def build_codon_sets(genetic_code):
                 if len(aas) == 1:
                     fourfold_codons.update(box)
 
-    max_codons = len(fwd)
-    return fwd, stops, aa_to_codons, deg_groups, syn_codons, fourfold_codons, max_codons
+    return fwd, stops, aa_to_codons, deg_groups, syn_codons, fourfold_codons
 
 
-def expected_enc_wright(s, max_codons=61.0):
+def expected_enc_wright(s):
     """Wright (1990) expected ENC under purely mutational GC3s bias."""
     denom = s * s + (1.0 - s) * (1.0 - s)
     val = 2.0 + s + (29.0 / denom)
-    return min(max_codons, max(20.0, val))
+    return min(61.0, max(20.0, val))
 
 
-def compute_gene_codon_bias(seq_str, fwd, stops, aa_to_codons, deg_groups, syn_codons,
-                            fourfold_codons, max_codons, min_len):
+def compute_gene_codon_bias(seq_str, fwd, stops, aa_to_codons, deg_groups, syn_codons, fourfold_codons, min_len):
     dna = re.sub(r"[^A-Z]", "", seq_str.upper())
     if len(dna) < min_len or len(dna) % 3 != 0:
         return None
@@ -147,36 +145,31 @@ def compute_gene_codon_bias(seq_str, fwd, stops, aa_to_codons, deg_groups, syn_c
     gc12_frac = (gc1_frac + gc2_frac) / 2.0
     gc3s_frac = syn_gc3 / syn_tot
 
-    deg_keys = sorted(k for k in deg_groups.keys() if k >= 2)
     fk_vals = {}
-    for k in deg_keys:
+    for k in (2, 3, 4, 6):
         f_list = []
-        for aa in deg_groups[k]:
+        for aa in deg_groups.get(k, []):
             cnts = [codon_counts[c] for c in aa_to_codons[aa]]
             n_aa = sum(cnts)
             if n_aa > 1:
                 sum_p2 = sum((cnt / n_aa) ** 2 for cnt in cnts)
                 f_aa = (n_aa * sum_p2 - 1.0) / (n_aa - 1.0)
-                # Exclude zero-homozygosity cases (e.g. n=2 split 1:1) per Wright (1990) / CodonW
-                if f_aa > 0.0:
-                    f_list.append(f_aa)
+                f_list.append(f_aa)
         fk_vals[k] = (sum(f_list) / len(f_list)) if f_list else None
 
-    if 3 in fk_vals and (fk_vals[3] is None or fk_vals[3] <= 0.0):
-        f2 = fk_vals.get(2)
-        f4 = fk_vals.get(4)
-        if f2 and f4 and f2 > 0.0 and f4 > 0.0:
-            fk_vals[3] = (f2 + f4) / 2.0
+    if fk_vals[3] is None or fk_vals[3] <= 0:
+        if fk_vals[2] and fk_vals[4] and fk_vals[2] > 0 and fk_vals[4] > 0:
+            fk_vals[3] = (fk_vals[2] + fk_vals[4]) / 2.0
         else:
             fk_vals[3] = 1.0 / 3.0
 
-    for k in deg_keys:
-        if fk_vals[k] is None or fk_vals[k] <= 0.0:
+    for k in (2, 3, 4, 6):
+        if fk_vals[k] is None or fk_vals[k] <= 0:
             fk_vals[k] = 1.0 / k
 
-    enc_raw = float(len(deg_groups.get(1, []))) + sum(len(deg_groups[k]) / fk_vals[k] for k in deg_keys)
-    enc = min(float(max_codons), max(20.0, enc_raw))
-    enc_exp = expected_enc_wright(gc3s_frac, max_codons=float(max_codons))
+    enc_raw = 2.0 + (9.0 / fk_vals[2]) + (1.0 / fk_vals[3]) + (5.0 / fk_vals[4]) + (3.0 / fk_vals[6])
+    enc = min(61.0, max(20.0, enc_raw))
+    enc_exp = expected_enc_wright(gc3s_frac)
     enc_ratio = (enc_exp - enc) / enc_exp if enc_exp > 0 else 0.0
 
     a3_at3 = (ff_A / (ff_A + ff_T)) if (ff_A + ff_T) > 0 else None
@@ -222,7 +215,7 @@ def main():
         print("[ERROR] Number of samples does not match number of CDS files.", file=sys.stderr)
         sys.exit(1)
 
-    fwd, stops, aa_to_codons, deg_groups, syn_codons, fourfold_codons, max_codons = build_codon_sets(args.genetic_code)
+    fwd, stops, aa_to_codons, deg_groups, syn_codons, fourfold_codons = build_codon_sets(args.genetic_code)
 
     gene_fields = [
         "sample_id", "gene", "functional_group", "cds_len_bp", "n_codons",
@@ -251,7 +244,7 @@ def main():
                 continue
             metrics = compute_gene_codon_bias(
                 str(rec.seq), fwd, stops, aa_to_codons, deg_groups,
-                syn_codons, fourfold_codons, max_codons, args.min_len
+                syn_codons, fourfold_codons, args.min_len
             )
             if metrics is None:
                 continue

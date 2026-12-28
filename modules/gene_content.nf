@@ -19,10 +19,10 @@ process GENE_CONTENT {
     path "${organelle}_intron_*.*",        optional: true, emit: intron_plots
 
     script:
-    def samples_arg = (sample_ids   instanceof Collection ? sample_ids   : [sample_ids]).collect   { "\"${it}\"" }.join(' ')
-    def genomes_arg = (genome_files instanceof Collection ? genome_files : [genome_files]).collect { "\"${it}\"" }.join(' ')
-    def beds_arg    = (bed_files    instanceof Collection ? bed_files    : [bed_files]).collect    { "\"${it}\"" }.join(' ')
-    def cds_arg     = (cds_files    instanceof Collection ? cds_files    : [cds_files]).collect    { "\"${it}\"" }.join(' ')
+    def samples_arg = sample_ids.collect   { "\"${it}\"" }.join(' ')
+    def genomes_arg = genome_files.collect { "\"${it}\"" }.join(' ')
+    def beds_arg    = bed_files.collect    { "\"${it}\"" }.join(' ')
+    def cds_arg     = cds_files.collect    { "\"${it}\"" }.join(' ')
 
     """
     python3 ${projectDir}/bin/calc_gene_content.py \
@@ -30,7 +30,8 @@ process GENE_CONTENT {
         --samples ${samples_arg} \
         --genomes ${genomes_arg} \
         --beds ${beds_arg} \
-        --cds_files ${cds_arg}
+        --cds_files ${cds_arg} \
+        --threads ${task.cpus}
 
     Rscript ${projectDir}/bin/plot_gene_content.R \
         --input "${organelle}_gene_content_long.tsv" \

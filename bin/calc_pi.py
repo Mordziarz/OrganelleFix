@@ -8,7 +8,6 @@ import statistics
 import subprocess
 import sys
 from Bio import SeqIO
-from Bio.Data import CodonTable
 from Bio.Seq import Seq
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,12 +51,12 @@ def extract_genomic_start(header):
     return int(m.group(1)) if m else None
 
 
-def evaluate_cds(seq_str, genetic_code, stop_codons, genomic_start=None):
+def evaluate_cds(seq_str, genetic_code, genomic_start=None):
     dna = re.sub(r"[^A-Z]", "", seq_str.upper())
     if len(dna) < 6 or len(dna) % 3 != 0:
         return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna), "pos": genomic_start}
 
-    trimmed = dna[:-3] if dna[-3:] in stop_codons else dna
+    trimmed = dna[:-3] if dna[-3:] in ("TAA", "TAG", "TGA") else dna
     if len(trimmed) < 3:
         return {"dna": dna, "aa": None, "valid_codon": False, "len": len(dna), "pos": genomic_start}
 
@@ -72,7 +71,7 @@ def evaluate_cds(seq_str, genetic_code, stop_codons, genomic_start=None):
     return {"dna": trimmed, "aa": aa, "valid_codon": True, "len": len(trimmed), "pos": genomic_start}
 
 
-def parse_cds(fasta_path, genetic_code, stop_codons):
+def parse_cds(fasta_path, genetic_code):
     genes = {}
     if not os.path.exists(fasta_path) or os.path.getsize(fasta_path) == 0:
         return genes
@@ -82,7 +81,7 @@ def parse_cds(fasta_path, genetic_code, stop_codons):
         if gname == "unnamed":
             continue
         gpos = extract_genomic_start(rec.description)
-        entry = evaluate_cds(str(rec.seq), genetic_code, stop_codons, genomic_start=gpos)
+        entry = evaluate_cds(str(rec.seq), genetic_code, genomic_start=gpos)
         if entry["len"] == 0:
             continue
 
@@ -272,12 +271,10 @@ def main():
         print("[ERROR] Pi diversity requires >= 2 samples.", file=sys.stderr)
         sys.exit(1)
 
-    stop_codons = set(CodonTable.unambiguous_dna_by_id[args.genetic_code].stop_codons)
-
     sample_data = {}
     all_genes = set()
     for sample, cds_path in zip(args.samples, args.cds_files):
-        parsed = parse_cds(cds_path, args.genetic_code, stop_codons)
+        parsed = parse_cds(cds_path, args.genetic_code)
         sample_data[sample] = parsed
         all_genes.update(parsed.keys())
         print(f"[PI] Sample {sample}: {len(parsed)} unique genes parsed from {cds_path}")

@@ -60,8 +60,7 @@ prepare_bed_df <- function(bed_path) {
   }
 
   lines <- readLines(bed_path, warn = FALSE)
-  tl <- trimws(lines)
-  lines <- lines[nzchar(tl) & !startsWith(tl, "#") & !startsWith(tl, "track ") & !startsWith(tl, "browser ")]
+  lines <- lines[nzchar(trimws(lines)) & !startsWith(trimws(lines), "#")]
   if (length(lines) == 0) return(empty_df)
 
   split_tab <- strsplit(lines, "\t", fixed = TRUE)
@@ -170,26 +169,18 @@ if (nrow(transfers_df) == 0) {
 circ_width  <- max(plot_width, 10)
 circ_height <- max(plot_height, 8)
 
-out_p1 <- open_plot_device("transfers_plot1", plot_format, circ_width, circ_height, plot_dpi)
-ok_p1  <- TRUE
-tryCatch({
-  circlize::circos.clear()
-  plot_transfers(
-    transfer_function_out = transfer_function_out,
-    mt_sector_col         = unname(cols["mt_sector"]),
-    pt_sector_col         = unname(cols["pt_sector"]),
-    mt_to_pt_col          = unname(cols["mt_to_pt"]),
-    pt_to_mt_col          = unname(cols["pt_to_mt"]),
-    unidentified_col      = unname(cols["unidentified"])
-  )
-}, error = function(e) {
-  ok_p1 <<- FALSE
-  warning("[TRANSGENOMES] transfers_plot1 failed: ", e$message)
-}, finally = {
-  circlize::circos.clear()
-  if (dev.cur() > 1L) dev.off()
-})
-if (!ok_p1 && file.exists(out_p1)) unlink(out_p1)
+open_plot_device("transfers_plot1", plot_format, circ_width, circ_height, plot_dpi)
+circlize::circos.clear()
+plot_transfers(
+  transfer_function_out = transfer_function_out,
+  mt_sector_col         = unname(cols["mt_sector"]),
+  pt_sector_col         = unname(cols["pt_sector"]),
+  mt_to_pt_col          = unname(cols["mt_to_pt"]),
+  pt_to_mt_col          = unname(cols["pt_to_mt"]),
+  unidentified_col      = unname(cols["unidentified"])
+)
+circlize::circos.clear()
+dev.off()
 
 p2 <- plot_transfers2(
   transfer_function_out = transfer_function_out,
