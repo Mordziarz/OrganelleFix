@@ -60,11 +60,16 @@ for (f in csv_files) {
   grp <- if (s_name %in% names(group_map)) unname(group_map[s_name]) else "Unassigned"
   dt_temp <- tryCatch(fread(f, sep = ",", showProgress = FALSE), error = function(e) data.table())
 
+  n_disp  <- if (nrow(dt_temp) > 0L) sum(as.numeric(dt_temp$Length) < 1000, na.rm = TRUE) else 0L
+  n_large <- if (nrow(dt_temp) > 0L) sum(as.numeric(dt_temp$Length) >= 1000, na.rm = TRUE) else 0L
+
   sample_counts[[s_name]] <- data.table(
-    Species = s_name,
-    Organelle = organelle,
-    Comparison_Group = grp,
-    Total_Repeats = nrow(dt_temp)
+    Species           = s_name,
+    Organelle         = organelle,
+    Comparison_Group  = grp,
+    Total_Repeats     = nrow(dt_temp),
+    Dispersed_Repeats = as.integer(n_disp),
+    Large_Repeats     = as.integer(n_large)
   )
 
   if (nrow(dt_temp) > 0L) {
@@ -91,28 +96,33 @@ full_repeats_table <- if (length(dt_list) > 0L) {
 }
 
 per_sample_dt <- if (length(sample_counts) > 0L) rbindlist(sample_counts) else data.table(
-  Species = character(), Organelle = character(), Comparison_Group = character(), Total_Repeats = integer()
+  Species = character(), Organelle = character(), Comparison_Group = character(),
+  Total_Repeats = integer(), Dispersed_Repeats = integer(), Large_Repeats = integer()
 )
 
 fwrite(full_repeats_table, paste0(organelle, "_repeats_summary.csv"), sep = ",")
 fwrite(per_sample_dt,      paste0(organelle, "_repeats_counts_per_sample.tsv"), sep = "\t")
 
+stat_col <- if (target_org == "plastome") "Dispersed_Repeats" else "Total_Repeats"
+
 valid_groups <- unique(per_sample_dt$Comparison_Group[per_sample_dt$Comparison_Group != "Unassigned"])
-if (length(valid_groups) >= 2L && nrow(per_sample_dt) >= 4L) {
-  stat_dt <- per_sample_dt[Comparison_Group %in% valid_groups]
+stat_dt <- per_sample_dt[Comparison_Group %in% valid_groups]
+if (length(valid_groups) >= 2L && nrow(stat_dt) >= 4L) {
   grp_summary <- stat_dt[, .(
+    metric         = stat_col,
     n_samples      = .N,
-    mean_repeats   = round(mean(Total_Repeats), 2),
-    sd_repeats     = round(sd(Total_Repeats), 2),
-    median_repeats = median(as.numeric(Total_Repeats))
+    mean_repeats   = round(mean(get(stat_col)), 2),
+    sd_repeats     = round(sd(get(stat_col)), 2),
+    median_repeats = median(as.numeric(get(stat_col)))
   ), by = Comparison_Group]
 
   test_res <- tryCatch({
+    fml <- as.formula(paste(stat_col, "~ Comparison_Group"))
     if (length(valid_groups) == 2L) {
-      wt <- wilcox.test(Total_Repeats ~ Comparison_Group, data = stat_dt, exact = FALSE)
+      wt <- wilcox.test(fml, data = stat_dt, exact = FALSE)
       list(method = "Wilcoxon rank-sum", statistic = unname(wt$statistic), p_value = wt$p.value)
     } else {
-      kt <- kruskal.test(Total_Repeats ~ Comparison_Group, data = stat_dt)
+      kt <- kruskal.test(fml, data = stat_dt)
       list(method = "Kruskal-Wallis", statistic = unname(kt$statistic), p_value = kt$p.value)
     }
   }, error = function(e) list(method = "NA", statistic = NA_real_, p_value = NA_real_))
@@ -135,12 +145,24 @@ repeat_colors <- load_module_colors(plot_colors, "repeats", default_repeat_color
 type_levels   <- names(default_repeat_colors)
 
 use_facets <- length(valid_groups) >= 2L
+dyn_height <- max(plot_height, nrow(per_sample_dt) * 0.45 + 1.8)
 
 if (nrow(full_repeats_table) > 0L) {
   all_sp <- sort(unique(per_sample_dt$Species))
 
-  bar_dt <- full_repeats_table[, .(Count = .N), by = .(Species, Comparison_Group, Type)]
-  zero_sp <- per_sample_dt[Total_Repeats == 0L, .(Species, Comparison_Group, Type = type_levels[1L], Count = 0L)]
+  count_src <- if (target_org == "plastome") {
+    full_repeats_table[Size_Class == "Dispersed (<1 kb)"]
+  } else {
+    full_repeats_table
+  }
+
+  bar_dt <- if (nrow(count_src) > 0L) {
+    count_src[, .(Count = .N), by = .(Species, Comparison_Group, Type)]
+  } else {
+    data.table(Species = character(), Comparison_Group = character(), Type = character(), Count = integer())
+  }
+  present_sp <- unique(bar_dt$Species)
+  zero_sp <- per_sample_dt[!(Species %in% present_sp), .(Species, Comparison_Group, Type = type_levels[1L], Count = 0L)]
   bar_dt <- rbindlist(list(bar_dt, zero_sp), use.names = TRUE, fill = TRUE)
   bar_dt[, Type := factor(Type, levels = type_levels)]
   bar_dt[, Species := factor(Species, levels = rev(all_sp))]
@@ -153,7 +175,12 @@ if (nrow(full_repeats_table) > 0L) {
     geom_col(position = "stack") +
     coord_flip() +
     scale_fill_manual(values = repeat_colors, drop = FALSE) +
-    labs(title = "", x = "Sample", y = "Count", fill = "Repeat Type") +
+    labs(
+      title = "",
+      x = "Sample",
+      y = if (target_org == "plastome") "Dispersed Repeat Count (<1 kb)" else "Repeat Count",
+      fill = "Repeat Type"
+    ) +
     theme_bw(base_size = 11) +
     theme(axis.text.y = element_text(face = "italic"), legend.position = "right")
 
@@ -179,8 +206,8 @@ if (nrow(full_repeats_table) > 0L) {
     p2 <- p2 + facet_grid(Comparison_Group ~ ., scales = "free_y", space = "free_y")
   }
 
-  save_custom_plot(p1, paste0(organelle, "_repeats_counts"),  plot_format, plot_width, plot_height, plot_dpi)
-  save_custom_plot(p2, paste0(organelle, "_repeats_lengths"), plot_format, plot_width, plot_height, plot_dpi)
+  save_custom_plot(p1, paste0(organelle, "_repeats_counts"),  plot_format, plot_width, dyn_height, plot_dpi)
+  save_custom_plot(p2, paste0(organelle, "_repeats_lengths"), plot_format, plot_width, dyn_height, plot_dpi)
 } else {
   p_empty <- ggplot() +
     annotate("text", x = 0, y = 0, label = "No dispersed repeats detected") +

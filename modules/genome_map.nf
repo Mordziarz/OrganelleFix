@@ -5,7 +5,7 @@ process GENOME_MAP {
     publishDir "${params.outdir}/genome_maps/${meta.organelle}", mode: 'copy'
 
     input:
-    tuple val(meta), path(genome), path(cds), path(bed)
+    tuple val(meta), path(genome), path(cds), path(bed), path(ir_bed)
     path plot_colors_csv
 
     output:
@@ -17,6 +17,7 @@ process GENOME_MAP {
         --fasta "${genome}" \
         --cds "${cds}" \
         --bed "${bed}" \
+        --ir-bed "${ir_bed}" \
         --sample-id "${meta.sample_id}" \
         --organelle "${meta.organelle}" \
         --gc-window ${params.map_gc_window} \
@@ -28,5 +29,4 @@ process GENOME_MAP {
         --plot-height ${params.plot_height} \
         --plot-dpi ${params.plot_dpi}
     """
-
 }

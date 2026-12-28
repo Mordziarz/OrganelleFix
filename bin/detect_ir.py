@@ -20,11 +20,11 @@ def parse_arguments():
     p.add_argument("--min-identity", type=float, default=95.0, help="Minimum IR percent identity")
     p.add_argument("--max-gap", type=int, default=500, help="Max gap (bp) allowed when chaining split IR HSPs")
     p.add_argument("--junction-window", type=int, default=3000, help="Window (+/- bp) around each junction for plotting")
-    p.add_argument("--threads", type=int, default=1, help="Number of CPU threads for BLAST")
+    p.add_argument("--threads", type=int, default=1, help="Unused with -subject; retained for CLI compatibility")
     return p.parse_args()
 
 
-def load_bed_features(bed_path, target_chrom):
+def load_bed_features(bed_path, target_chrom, is_single_contig):
     if not bed_path or not os.path.exists(bed_path) or os.path.getsize(bed_path) == 0:
         return []
 
@@ -64,7 +64,13 @@ def load_bed_features(bed_path, target_chrom):
         return []
 
     chrom_rows = [r for r in raw_rows if r["chrom"] == target_chrom]
-    rows = chrom_rows if chrom_rows else raw_rows
+    unique_bed_chroms = {r["chrom"] for r in raw_rows}
+    if chrom_rows:
+        rows = chrom_rows
+    elif is_single_contig and len(unique_bed_chroms) == 1:
+        rows = raw_rows
+    else:
+        return []
 
     has_gene = any(r["ftype"] == "gene" for r in rows)
     if has_gene:
@@ -94,7 +100,7 @@ def load_bed_features(bed_path, target_chrom):
     return dedup
 
 
-def run_self_blast_minus(fasta_path, target_chrom, threads):
+def run_self_blast_minus(fasta_path, target_chrom):
     if not shutil.which("blastn"):
         print("[ERROR] blastn not found in PATH.", file=sys.stderr)
         sys.exit(1)
@@ -111,11 +117,13 @@ def run_self_blast_minus(fasta_path, target_chrom, threads):
             "-dust", "no",
             "-soft_masking", "false",
             "-evalue", "1e-10",
-            "-num_threads", str(max(1, threads)),
             "-outfmt", "6 qseqid sseqid qstart qend sstart send length pident nident bitscore",
             "-out", out_path,
         ]
-        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if res.returncode != 0:
+            print(f"[ERROR] blastn failed (code {res.returncode}): {res.stderr.strip()}", file=sys.stderr)
+            sys.exit(res.returncode)
 
         hsps = []
         if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
@@ -200,8 +208,8 @@ def chain_minus_hsps(hsps, max_gap, min_identity):
     return cand + chains
 
 
-def detect_best_ir(fasta_path, target_chrom, genome_len, min_len, min_identity, max_gap, threads):
-    hsps = run_self_blast_minus(fasta_path, target_chrom, threads)
+def detect_best_ir(fasta_path, target_chrom, genome_len, min_len, min_identity, max_gap):
+    hsps = run_self_blast_minus(fasta_path, target_chrom)
     if not hsps:
         return None
 
@@ -458,7 +466,7 @@ def main():
     chrom = rec.id
     genome_len = len(rec.seq)
 
-    genes = load_bed_features(args.bed, chrom)
+    genes = load_bed_features(args.bed, chrom, is_single_contig=(len(records) == 1))
     best_ir = detect_best_ir(
         args.fasta,
         target_chrom=chrom,
@@ -466,7 +474,6 @@ def main():
         min_len=args.min_len,
         min_identity=args.min_identity,
         max_gap=args.max_gap,
-        threads=args.threads,
     )
 
     fieldnames = [

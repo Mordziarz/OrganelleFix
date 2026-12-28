@@ -176,7 +176,6 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
     gene_dt        <- chr_genes[tolower(Type) == "gene"]
     exon_names_low <- unique(tolower(exonic_dt$Name))
 
-    # Build flanking gene table: all 'gene' spans PLUS orphan CDS/tRNA/rRNA without a parent 'gene' row
     if (nrow(gene_dt) > 0L) {
       if (nrow(exonic_dt) > 0L) {
         is_orphan <- vapply(seq_len(nrow(exonic_dt)), function(k) {

@@ -95,7 +95,6 @@ merge_blast_hsps <- function(dt, max_gap = 50, min_identity = 90, min_spacer = 2
   if (nrow(dt) == 0L || max_gap <= 0) return(dt)
   dt <- copy(dt)
 
-  # Remove mirror self-BLAST duplicates (A,B)/(B,A) before chaining
   setorder(dt, Sequence, Type, Start1, End1, Start2, End2, -BitScore)
   dt <- unique(dt, by = c("Sequence", "Type", "Start1", "End1", "Start2", "End2"))
   dt[, IdentMatches := round((as.numeric(Identity) / 100) * as.numeric(Length))]
