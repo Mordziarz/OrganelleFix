@@ -404,14 +404,20 @@ def standardize_bed_rows(raw_rows):
     cleaned = merge_overlapping_gene_spans(cleaned)
     if any(r[4] == "CDS" for r in cleaned):
         typed_by_gene = defaultdict(list)
+        typed_exact = set()
         for r in cleaned:
             if r[4] in ("CDS", "tRNA", "rRNA"):
                 typed_by_gene[(r[0], r[3].lower())].append((r[1], r[2]))
+                typed_exact.add((r[0], r[1], r[2], r[5]))
         for r in cleaned:
             if r[4] == "gene":
                 ivs = typed_by_gene.get((r[0], r[3].lower()), [])
-                if not any(cs < r[2] and ce > r[1] for cs, ce in ivs):
+                has_child = (r[0], r[1], r[2], r[5]) in typed_exact or any(
+                    cs < r[2] and ce > r[1] for cs, ce in ivs
+                )
+                if not has_child:
                     r[4] = "pseudogene"
+
 
     ftype_rank = {"gene": 0, "CDS": 1, "rRNA": 2, "tRNA": 3, "pseudogene": 4}
     dedup = sorted(

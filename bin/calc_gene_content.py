@@ -21,8 +21,9 @@ GENERIC_PLACEHOLDERS = {
 
 SKIP_FEATURE_TYPES = {
     "intron", "repeat_region", "misc_feature", "source", "region",
-    "regulatory", "ncrna", "origin", "rep_origin",
+    "regulatory", "ncrna", "origin", "rep_origin", "pseudogene", "pseudo",
 }
+
 
 TRANS_SPLICED_BY_ORG = {
     "plastome": {"rps12"},
@@ -891,7 +892,6 @@ def main():
         n_cds = sum(1 for v in st_map.values() if v["feature_class"] == "CDS")
         n_trna = sum(1 for v in st_map.values() if v["feature_class"] == "tRNA")
         n_rrna = sum(1 for v in st_map.values() if v["feature_class"] == "rRNA")
-        n_pseudo = sum(1 for v in st_map.values() if v["feature_class"] == "pseudogene")
         n_dup = sum(1 for v in st_map.values() if v["copy_count"] >= 2)
         n_intr = sum(1 for v in st_map.values() if v["max_introns"] >= 1)
         n_miss = len(ordered_keys) - n_uniq
@@ -903,7 +903,6 @@ def main():
             "unique_cds": n_cds,
             "unique_trna": n_trna,
             "unique_rrna": n_rrna,
-            "unique_pseudogenes": n_pseudo,
             "duplicated_genes": n_dup,
             "intron_containing_genes": n_intr,
             "absent_vs_pangenome": n_miss,
@@ -916,9 +915,10 @@ def main():
     mat_fields = ["gene", "feature_class", "functional_group"] + list(args.samples)
     sum_fields = [
         "sample_id", "unique_genes", "total_gene_copies",
-        "unique_cds", "unique_trna", "unique_rrna", "unique_pseudogenes",
+        "unique_cds", "unique_trna", "unique_rrna",
         "duplicated_genes", "intron_containing_genes", "absent_vs_pangenome",
     ]
+
 
     rec_fields = [
         "sample_id", "chrom", "start", "end", "raw_name", "reconciled_name",

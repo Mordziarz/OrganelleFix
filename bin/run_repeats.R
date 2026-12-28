@@ -477,8 +477,9 @@ if (nrow(repeats_dt) > 0L && !is.null(gff_file) && file.exists(gff_file) && file
         flank_dt <- gene_dt
       }
     } else {
-      flank_dt <- gff_subset
+      flank_dt <- if (nrow(exonic_dt) > 0L) exonic_dt else gff_subset[!(tolower(Type) %in% c("pseudogene", "pseudo"))]
     }
+
 
     for (i in seq_along(start_pos)) {
       s <- min(start_pos[i], end_pos[i])
@@ -491,12 +492,15 @@ if (nrow(repeats_dt) > 0L && !is.null(gff_file) && file.exists(gff_file) && file
         next
       }
 
-      ov_gn <- if (nrow(gene_dt) > 0L) gene_dt[start <= e & end >= s] else gff_subset[start <= e & end >= s]
-      if (nrow(ov_gn) > 0L) {
-        lbl <- ifelse(tolower(ov_gn$Name) %in% exon_names_low, paste0(ov_gn$Name, " (Intron)"), ov_gn$Name)
-        res[i] <- paste(unique(lbl), collapse = ", ")
-        next
+      if (nrow(gene_dt) > 0L) {
+        ov_gn <- gene_dt[start <= e & end >= s]
+        if (nrow(ov_gn) > 0L) {
+          lbl <- ifelse(tolower(ov_gn$Name) %in% exon_names_low, paste0(ov_gn$Name, " (Intron)"), ov_gn$Name)
+          res[i] <- paste(unique(lbl), collapse = ", ")
+          next
+        }
       }
+
 
       if (nrow(pseudo_dt) > 0L) {
         ov_ps <- pseudo_dt[start <= e & end >= s]

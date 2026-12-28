@@ -169,6 +169,7 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
 
     exonic_dt      <- chr_genes[tolower(Type) %in% c("cds", "trna", "rrna")]
     gene_dt        <- chr_genes[tolower(Type) == "gene"]
+    pseudo_dt      <- chr_genes[tolower(Type) %in% c("pseudogene", "pseudo")]
     exon_names_low <- unique(tolower(exonic_dt$Name))
 
     if (nrow(gene_dt) > 0L) {
@@ -181,7 +182,7 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
         flank_dt <- gene_dt
       }
     } else {
-      flank_dt <- chr_genes
+      flank_dt <- if (nrow(exonic_dt) > 0L) exonic_dt else chr_genes[!(tolower(Type) %in% c("pseudogene", "pseudo"))]
     }
 
     for (i in seq_along(start_pos)) {
@@ -194,11 +195,21 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
         next
       }
 
-      ov_gn <- if (nrow(gene_dt) > 0L) gene_dt[start <= e & end >= s] else chr_genes[start <= e & end >= s]
-      if (nrow(ov_gn) > 0L) {
-        lbl <- ifelse(tolower(ov_gn$Name) %in% exon_names_low, paste0(ov_gn$Name, " (Intron)"), ov_gn$Name)
-        res[i] <- paste(unique(lbl), collapse = ", ")
-        next
+      if (nrow(gene_dt) > 0L) {
+        ov_gn <- gene_dt[start <= e & end >= s]
+        if (nrow(ov_gn) > 0L) {
+          lbl <- ifelse(tolower(ov_gn$Name) %in% exon_names_low, paste0(ov_gn$Name, " (Intron)"), ov_gn$Name)
+          res[i] <- paste(unique(lbl), collapse = ", ")
+          next
+        }
+      }
+
+      if (nrow(pseudo_dt) > 0L) {
+        ov_ps <- pseudo_dt[start <= e & end >= s]
+        if (nrow(ov_ps) > 0L) {
+          res[i] <- paste(unique(paste0(ov_ps$Name, " (pseudogene)")), collapse = ", ")
+          next
+        }
       }
 
       left_genes  <- flank_dt[end < s]
@@ -209,6 +220,7 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
     }
     res
   }
+
 
   n_fasta_seqs <- length(grep("^>", readLines(fasta_file, warn = FALSE)))
   allow_single_fallback <- (n_fasta_seqs == 1L && uniqueN(gff_genes$ID) == 1L)
