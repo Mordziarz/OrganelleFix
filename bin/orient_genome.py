@@ -100,16 +100,19 @@ def find_orientation(query_seq, ref_seq, anchor_len, min_identity, min_hit_len, 
         with open(anc_fa, "w") as fh:
             fh.write(f">ref_anchor\n{str(ref_seq[:anc_n]).upper()}\n")
 
+        # 1. Primary pass: align reference prefix (origin anchor) against doubled circular query
         hits = run_blast(anc_fa, q2_fa, threads)
         valid = [h for h in hits if h["length"] >= min_hit_len and h["pident"] >= min_identity]
         anchor_mode = "origin_prefix"
 
         if valid:
+            # Prefer hits closest to reference start (qstart), then highest bitscore
             valid.sort(key=lambda h: (-h["bitscore"], h["qstart"]))
             top_score = valid[0]["bitscore"]
             near_top = [h for h in valid if h["bitscore"] >= top_score * 0.75]
             best = min(near_top, key=lambda h: (h["qstart"], -h["bitscore"]))
         else:
+            # 2. Fallback pass (useful for rearranged mitogenomes): full reference vs doubled query
             with open(full_fa, "w") as fh:
                 fh.write(f">ref_full\n{str(ref_seq).upper()}\n")
             hits = run_blast(full_fa, q2_fa, threads)
@@ -127,14 +130,17 @@ def find_orientation(query_seq, ref_seq, anchor_len, min_identity, min_hit_len, 
                     "ref_qstart": "NA",
                 }
 
+            # Pick strong conserved block closest to reference position 1
             valid.sort(key=lambda h: (h["qstart"], -h["bitscore"]))
             best = valid[0]
 
         rev_comp = best["sstart"] > best["send"]
         if not rev_comp:
+            # Plus strand: query 1-based sstart aligns to ref 1-based qstart
             orig_0 = (best["sstart"] - 1) - (best["qstart"] - 1)
             shift = orig_0 % L
         else:
+            # Minus strand: map sstart to 0-based index on reverse-complemented query
             i0 = (best["sstart"] - 1) % L
             rc_idx = L - 1 - i0
             shift = (rc_idx - (best["qstart"] - 1)) % L
@@ -187,6 +193,7 @@ def transform_bed(in_bed, out_bed, target_chrom, genome_len, rev_comp, shift):
                 out_rows.append((chrom, s, e, rest))
                 continue
 
+            # Step 1: Reverse-complement transform if needed
             if rev_comp:
                 s, e = genome_len - e, genome_len - s
                 if len(rest) >= 3:
@@ -196,6 +203,7 @@ def transform_bed(in_bed, out_bed, target_chrom, genome_len, rev_comp, shift):
                     elif st == "-":
                         rest[2] = "+"
 
+            # Step 2: Circular left-rotation by shift
             w = e - s
             if shift == 0 or w >= genome_len:
                 out_rows.append((chrom, s, e, rest))
@@ -205,6 +213,7 @@ def transform_bed(in_bed, out_bed, target_chrom, genome_len, rev_comp, shift):
                 if ne <= genome_len:
                     out_rows.append((chrom, ns, ne, rest))
                 else:
+                    # Feature wraps across new origin: split into two valid BED segments
                     split_count += 1
                     out_rows.append((chrom, ns, genome_len, list(rest)))
                     if ne - genome_len > 0:
@@ -240,6 +249,7 @@ def main():
         sys.exit(1)
 
     if len(q_recs) > 1:
+        # Multi-contig assembly cannot be circularly rotated safely; pass through unchanged
         shutil.copyfile(args.fasta, args.out_fasta)
         if os.path.exists(args.bed):
             shutil.copyfile(args.bed, args.out_bed)

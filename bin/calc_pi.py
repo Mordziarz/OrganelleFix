@@ -369,6 +369,7 @@ def main():
             round(sum(p for p, c in zip(site_pi, site_complete) if c) / complete_cnt, 6)
             if complete_cnt > 0 else "NA"
         )
+        # Gap-adjusted Watterson's theta (reduces identically to S / (a1(n) * L) when no gaps are present)
         theta_w = (sum(site_theta) / valid_cnt) if valid_cnt > 0 else 0.0
 
         n_pres = len(present_seqs)

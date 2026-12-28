@@ -156,6 +156,7 @@ long_dt[, lbl_pct := ifelse(Pct >= 6, sprintf("%.1f%%", Pct), "")]
 use_facets <- length(unique(dt$Comparison_Group[dt$Comparison_Group != "Unassigned"])) >= 2L
 dyn_height <- max(plot_height, nrow(dt) * 0.45 + 1.8)
 
+# 1. Quadripartite structure bar plot (kb)
 p_struct <- ggplot(long_dt, aes(x = sample_id, y = Length_kb, fill = Region)) +
   geom_col(position = position_stack(reverse = TRUE), width = 0.68, color = "white", linewidth = 0.25) +
   geom_text(
@@ -174,6 +175,7 @@ if (use_facets) {
 }
 save_custom_plot(p_struct, "plastome_ir_structure", plot_format, plot_width, dyn_height, plot_dpi)
 
+# 2. Proportional quadripartite composition (%)
 p_prop <- ggplot(long_dt, aes(x = sample_id, y = Pct, fill = Region)) +
   geom_col(position = position_stack(reverse = TRUE), width = 0.68, color = "white", linewidth = 0.25) +
   geom_text(
@@ -192,6 +194,7 @@ if (use_facets) {
 }
 save_custom_plot(p_prop, "plastome_ir_proportions", plot_format, plot_width, dyn_height, plot_dpi)
 
+# 3. Comparative JLB / JSB / JSA / JLA junction schematic
 if (nrow(ir_ok) > 0L) {
   n_sp <- nrow(ir_ok)
   ir_ok[, y_idx := rev(seq_len(n_sp))]

@@ -68,6 +68,9 @@ gen_dt[, y_pos := rev(seq_len(n_sp))]
 gen_dt[, len_kb := as.numeric(total_bp) / 1000]
 gen_dt[, track_label := sprintf("%s\n(%.1f kb)", sample_id, len_kb)]
 
+# ------------------------------------------------------------------
+# 1. Stacked collinearity ribbon plot across adjacent genomes
+# ------------------------------------------------------------------
 bar_h <- 0.085
 y_map <- setNames(gen_dt$y_pos, gen_dt$sample_id)
 
@@ -81,7 +84,7 @@ if (nrow(lnk_dt) > 0L) {
     length = as.numeric(length),
     Orient = ifelse(tolower(orientation) == "inverted", "Inverted (-)", "Collinear (+)")
   )]
-
+  # Draw collinear blocks first, inverted blocks on top so rearrangements stand out
   lnk_dt[, draw_ord := ifelse(Orient == "Inverted (-)", 2L, 1L)]
   setorder(lnk_dt, draw_ord, length)
   lnk_dt[, poly_id := seq_len(.N)]
@@ -153,6 +156,9 @@ rib_width  <- max(plot_width, 12)
 rib_height <- max(plot_height, n_sp * 1.15 + 1.4)
 save_custom_plot(p_rib, paste0(organelle, "_synteny_ribbons"), plot_format, rib_width, rib_height, plot_dpi)
 
+# ------------------------------------------------------------------
+# 2. Pairwise synteny dotplots (faceted)
+# ------------------------------------------------------------------
 if (nrow(pw_dt) > 0L) {
   pw_dt[, `:=`(
     qstart = as.numeric(qstart) / 1000,
@@ -164,6 +170,7 @@ if (nrow(pw_dt) > 0L) {
   )]
   pw_dt[, Orient := factor(Orient, levels = c("Collinear (+)", "Inverted (-)"))]
 
+  # Keep up to 15 pairwise panels so the grid stays readable
   all_pairs <- unique(pw_dt$pair)
   if (length(all_pairs) > 15L) {
     adj_pairs <- unique(paste0(lnk_dt$sample_1, " vs ", lnk_dt$sample_2))

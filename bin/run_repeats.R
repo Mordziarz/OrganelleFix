@@ -343,6 +343,7 @@ find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
     seq_dt <- rbindlist(type_results, fill = TRUE)
     n_raw  <- nrow(seq_dt)
 
+    # 1. Strict span-validated HSP merging
     seq_dt <- merge_blast_hsps(
       seq_dt,
       max_gap      = max_gap,
@@ -356,6 +357,7 @@ find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
     seq_dt <- seq_dt[Gap >= min_spacer & Length >= min_len & Identity >= min_identity]
     if (nrow(seq_dt) == 0L) next
 
+    # 2. Sequence-level low-complexity / SSR / N-stretch filter (vectorized substring!)
     n_pre_lc <- nrow(seq_dt)
     arm1_seq <- substring(seq_str, seq_dt$Start1, seq_dt$End1)
     arm2_seq <- substring(seq_str, seq_dt$Start2, seq_dt$End2)
@@ -367,6 +369,7 @@ find_repeats_4types_blast <- function(fasta_path, min_len, min_identity, evalue,
       next
     }
 
+    # 3. Overlap-based cross-type & nested deduplication (>=80% overlap on both arms)
     n_pre_dedup <- nrow(seq_dt)
     seq_dt      <- deduplicate_repeat_pairs_overlap(seq_dt, min_overlap = 0.80)
     n_dup_drop  <- n_pre_dedup - nrow(seq_dt)

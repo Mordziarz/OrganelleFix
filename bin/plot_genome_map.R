@@ -70,6 +70,9 @@ default_ir_colors <- c(
 )
 ir_cols <- load_module_colors(plot_colors, "ir", default_ir_colors)
 
+# ------------------------------------------------------------------
+# Load BED annotations (exons vs gene spans for intron display)
+# ------------------------------------------------------------------
 exons_dt <- data.table()
 spans_dt <- data.table()
 label_dt <- data.table()
@@ -177,10 +180,14 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
   }
 }
 
+# Prefer exact CDS count directly from spliced CDS.fasta when available
 if (nzchar(cds_file) && file.exists(cds_file) && file.info(cds_file)$size > 0) {
   n_cds <- length(grep("^>", readLines(cds_file, warn = FALSE)))
 }
 
+# ------------------------------------------------------------------
+# Compute sliding-window GC content & GC skew
+# ------------------------------------------------------------------
 eff_win  <- max(200L, min(gc_window, as.integer(round(total_bp / 180))))
 eff_step <- max(100L, as.integer(round(eff_win / 2)))
 
@@ -214,6 +221,9 @@ for (i in seq_along(seqs)) {
 }
 gc_df <- if (length(gc_list) > 0L) do.call(rbind, gc_list) else data.frame()
 
+# ------------------------------------------------------------------
+# Optional IR detection for plastomes (single circular chromosome)
+# ------------------------------------------------------------------
 detect_plastome_ir_regions <- function(fa_path, chr_name, genome_len, min_len, min_id) {
   blastn_bin <- Sys.which("blastn")
   if (!nzchar(blastn_bin) || genome_len < min_len * 2L) return(NULL)
@@ -290,6 +300,9 @@ if (organelle %in% c("plastome", "chloroplast", "plastid", "cp") && nrow(sectors
   ir_df <- detect_plastome_ir_regions(fasta_file, sectors_df$chr[1L], sectors_df$end[1L], ir_min_len, ir_min_id)
 }
 
+# ------------------------------------------------------------------
+# Render circular genome map + legend panel
+# ------------------------------------------------------------------
 map_width  <- max(plot_width, 12.5)
 map_height <- max(plot_height, 9.5)
 out_prefix <- paste0(sample_id, "_", organelle, "_genome_map")
@@ -311,6 +324,7 @@ circlize::circos.par(
 
 circlize::circos.genomicInitialize(sectors_df, plotType = NULL)
 
+# Track 1: Non-overlapping radial gene labels (outside)
 if (nrow(label_dt) > 0L) {
   lbl_df  <- as.data.frame(label_dt[, .(chr, start, end, name)])
   lbl_col <- label_dt$color
@@ -332,6 +346,7 @@ if (nrow(label_dt) > 0L) {
   )
 }
 
+# Track 2: Genes (+ strand outer half, - strand inner half, with kb axis drawn ON TOP)
 exons_df <- if (nrow(exons_dt) > 0L) as.data.frame(exons_dt) else data.frame()
 spans_df <- if (nrow(spans_dt) > 0L) as.data.frame(spans_dt) else data.frame()
 
@@ -388,6 +403,7 @@ circlize::circos.track(
   }
 )
 
+# Track 3: Sliding-window GC content (%)
 if (nrow(gc_df) > 0L) {
   gc_min <- max(0, floor((min(gc_df$gc_pct, na.rm = TRUE) - 5) / 5) * 5)
   gc_max <- min(100, ceiling((max(gc_df$gc_pct, na.rm = TRUE) + 5) / 5) * 5)
@@ -419,6 +435,7 @@ if (nrow(gc_df) > 0L) {
   )
 }
 
+# Track 4: Plastome LSC/IRb/SSC/IRa ring OR GC skew ring
 if (!is.null(ir_df) && nrow(ir_df) > 0L) {
   circlize::circos.track(
     ylim         = c(0, 1),
@@ -474,6 +491,7 @@ if (!is.null(ir_df) && nrow(ir_df) > 0L) {
   )
 }
 
+# Center annotation
 org_label <- if (organelle == "plastome") "Plastome" else if (organelle == "mitogenome") "Mitogenome" else organelle
 text(0, 0.09, labels = sample_id, cex = 1.15, font = 4, col = "#111111")
 text(0, 0.01, labels = org_label, cex = 0.90, font = 2, col = "#444444")
@@ -484,6 +502,7 @@ text(0, -0.13, labels = sprintf("%d CDS | %d tRNA | %d rRNA", n_cds, n_trna, n_r
 
 circlize::circos.clear()
 
+# Panel 2: Clean side legend
 par(mar = c(0.5, 0.1, 0.5, 0.5))
 plot.new()
 

@@ -117,6 +117,7 @@ base_hm_theme <- theme_bw(base_size = 9.5) +
     plot.margin     = margin(t = 10, r = 14, b = 10, l = 20)
   )
 
+# 1. Full pan-gene copy-number heatmap
 p_full <- ggplot(dt, aes(x = sample_id, y = gene, fill = copy_class)) +
   geom_tile(color = "white", linewidth = 0.35) +
   geom_text(aes(label = cell_lbl), size = 2.6, color = "white", fontface = "bold") +
@@ -133,6 +134,7 @@ if (use_grp_facets) {
 
 save_custom_plot(p_full, paste0(organelle, "_gene_copy_heatmap"), plot_format, hm_w, hm_h, plot_dpi)
 
+# 2. Focused heatmap of variable genes
 if (n_sp >= 2L) {
   var_genes <- dt[, .(n_states = uniqueN(copy_count)), by = gene][n_states >= 2L]$gene
   if (length(var_genes) > 0L) {
@@ -158,6 +160,7 @@ if (n_sp >= 2L) {
   }
 }
 
+# 3. Intron-containing genes heatmap
 intr_genes <- dt[copy_count > 0L, .(max_i = max(max_introns, na.rm = TRUE)), by = gene][max_i >= 1L]$gene
 if (length(intr_genes) > 0L) {
   idt <- copy(dt[gene %in% intr_genes])

@@ -461,6 +461,7 @@ def reconcile_loci_by_sequence(all_loci, n_samples, threads):
         return reconcile_log
 
     with tempfile.TemporaryDirectory() as tmpdir:
+        # Stage 1: Sequence-based bare tRNA -> trnX-NNN reconciliation
         ref_trnas = {}
         for loc in all_loci:
             if loc["fclass"] == "tRNA" and re.match(r"^trn[a-z]{1,2}-[acgu]{3}$", loc["gene_key"]):
@@ -533,6 +534,7 @@ def reconcile_loci_by_sequence(all_loci, n_samples, threads):
                     "introns_after": loc["n_introns"],
                 })
 
+        # Stage 2: Orphan/synonym CDS & rRNA sequence reconciliation
         gene_samples = defaultdict(set)
         sample_gene_keys = defaultdict(set)
         for loc in all_loci:
@@ -608,6 +610,7 @@ def reconcile_loci_by_sequence(all_loci, n_samples, threads):
                     "introns_after": loc["n_introns"],
                 })
 
+        # Stage 3: Sequence-based intron recovery for unsplit single-block loci
         spliced_intron_refs = {}
         for loc in all_loci:
             if loc["n_introns"] >= 1 and len(loc["spliced_seq"]) >= 45:
