@@ -213,26 +213,26 @@ def subtract_introns_from_span(span_s, span_e, intron_ivs):
 
 
 def merge_overlapping_gene_spans(rows):
-    """Merge strictly overlapping duplicate 'gene' spans for the same (chrom, gene, strand)."""
-    non_gene = [r for r in rows if r[4] != "gene"]
-    gene_groups = defaultdict(list)
+    """Merge strictly overlapping duplicate 'gene' or 'pseudogene' spans for the same (chrom, gene, type, strand)."""
+    other = [r for r in rows if r[4] not in ("gene", "pseudogene")]
+    groups = defaultdict(list)
     for r in rows:
-        if r[4] == "gene":
-            gene_groups[(r[0], r[3].lower(), r[5])].append(r)
+        if r[4] in ("gene", "pseudogene"):
+            groups[(r[0], r[3].lower(), r[4], r[5])].append(r)
 
-    merged_genes = []
-    for grows in gene_groups.values():
+    merged = []
+    for grows in groups.values():
         grows.sort(key=lambda r: (r[1], r[2]))
         cur = list(grows[0])
         for r in grows[1:]:
             if r[1] < cur[2]:
                 cur[2] = max(cur[2], r[2])
             else:
-                merged_genes.append(cur)
+                merged.append(cur)
                 cur = list(r)
-        merged_genes.append(cur)
+        merged.append(cur)
 
-    return non_gene + merged_genes
+    return other + merged
 
 
 def clean_gene_key(name):
@@ -249,7 +249,6 @@ def is_valid_file(path):
     if bn.startswith(("NO_FASTA_", "NO_GBK_", "NO_BED_")):
         return False
     return os.path.isfile(path) and os.path.getsize(path) > 0
-
 
 
 def standardize_contig_ids(records, sample_id, organelle):
@@ -335,16 +334,24 @@ def standardize_bed_rows(raw_rows):
     if explicit_introns:
         extra_exons = []
         by_gene_key = defaultdict(list)
+        pseudo_by_key = defaultdict(list)
         for row in cleaned:
-            by_gene_key[(row[0], row[3].lower(), row[5])].append(row)
+            key = (row[0], row[3].lower(), row[5])
+            if row[4] == "pseudogene":
+                pseudo_by_key[key].append((row[1], row[2]))
+            else:
+                by_gene_key[key].append(row)
 
         for (ch, gkey, st), intr_ivs in explicit_introns.items():
             grows = by_gene_key.get((ch, gkey, st), [])
             if not grows:
                 continue
+            ps_ivs = pseudo_by_key.get((ch, gkey, st), [])
             spec_type = "rRNA" if gkey.startswith("rrn") else ("tRNA" if gkey.startswith("trn") else "CDS")
             for row in grows:
                 gs, ge = row[1], row[2]
+                if any(ps < ge and pe > gs for ps, pe in ps_ivs):
+                    continue
                 has_nested = any(
                     r is not row and gs <= r[1] and r[2] <= ge and (r[1], r[2]) != (gs, ge)
                     for r in grows
@@ -377,6 +384,8 @@ def standardize_bed_rows(raw_rows):
 
     by_gene = defaultdict(list)
     for idx, row in enumerate(cleaned):
+        if row[4] == "pseudogene":
+            continue
         by_gene[(row[0], row[3].lower(), row[5])].append(idx)
 
     for (ch, gkey, st), idxs in by_gene.items():
@@ -402,6 +411,7 @@ def standardize_bed_rows(raw_rows):
                             cleaned[ci][4] = spec_type
 
     cleaned = merge_overlapping_gene_spans(cleaned)
+
     if any(r[4] == "CDS" for r in cleaned):
         typed_by_gene = defaultdict(list)
         typed_exact = set()
@@ -418,6 +428,7 @@ def standardize_bed_rows(raw_rows):
                 if not has_child:
                     r[4] = "pseudogene"
 
+    cleaned = merge_overlapping_gene_spans(cleaned)
 
     ftype_rank = {"gene": 0, "CDS": 1, "rRNA": 2, "tRNA": 3, "pseudogene": 4}
     dedup = sorted(
@@ -425,7 +436,6 @@ def standardize_bed_rows(raw_rows):
         key=lambda r: (r[0], r[1], -r[2], ftype_rank.get(r[4], 9), r[3].lower()),
     )
     return dedup
-
 
 
 def main():
@@ -487,14 +497,14 @@ def main():
             for feat in record.features:
                 if feat.type not in ("gene", "CDS", "tRNA", "rRNA"):
                     continue
-                if "pseudo" in feat.qualifiers or "pseudogene" in feat.qualifiers:
-                    continue
+                is_pseudo = ("pseudo" in feat.qualifiers or "pseudogene" in feat.qualifiers)
+                out_ftype = "pseudogene" if is_pseudo else feat.type
 
                 ltag = feat.qualifiers.get("locus_tag", [None])[0]
                 ckey = (int(feat.location.start), int(feat.location.end))
                 ac_hint = extract_gbk_anticodon(feat.qualifiers) if feat.type in ("tRNA", "gene") else None
 
-                enriched = locus_to_ncrna.get(ltag) or coord_to_ncrna.get(ckey)
+                enriched = None if is_pseudo else (locus_to_ncrna.get(ltag) or coord_to_ncrna.get(ckey))
                 if enriched and feat.type in ("gene", "tRNA", "rRNA"):
                     safe_name = enriched
                 else:
@@ -512,22 +522,22 @@ def main():
                 if feat.type == "tRNA":
                     parts = filter_abutting_trna_introns(parts)
 
-                if feat.type == "gene" and len(parts) > 1:
+                if out_ftype in ("gene", "pseudogene") and len(parts) > 1:
                     strands = {("+" if (p.strand is None or p.strand >= 0) else "-") for p in parts}
                     span_s = min(int(p.start) for p in parts)
                     span_e = max(int(p.end) for p in parts)
                     if len(strands) == 1 and (span_e - span_s) <= args.max_intron_gap:
-                        raw_bed_rows.append((chrom, span_s, span_e, safe_name, "gene", next(iter(strands))))
+                        raw_bed_rows.append((chrom, span_s, span_e, safe_name, out_ftype, next(iter(strands))))
                     else:
                         for part in parts:
                             p_strand = "+" if (part.strand is None or part.strand >= 0) else "-"
-                            raw_bed_rows.append((chrom, int(part.start), int(part.end), safe_name, "gene", p_strand))
+                            raw_bed_rows.append((chrom, int(part.start), int(part.end), safe_name, out_ftype, p_strand))
                 else:
                     for part in parts:
                         p_strand = "+" if (part.strand is None or part.strand >= 0) else "-"
-                        raw_bed_rows.append((chrom, int(part.start), int(part.end), safe_name, feat.type, p_strand))
+                        raw_bed_rows.append((chrom, int(part.start), int(part.end), safe_name, out_ftype, p_strand))
 
-                if feat.type == "CDS":
+                if feat.type == "CDS" and not is_pseudo:
                     gkey = clean_gene_key(safe_name)
                     if gkey == "unnamed":
                         continue

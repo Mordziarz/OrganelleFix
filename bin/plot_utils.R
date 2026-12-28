@@ -31,8 +31,10 @@ classify_gene_category <- function(gene_name, organelle = "plastome", feat_class
   g   <- if (is.null(gene_name)  || is.na(gene_name))  "" else tolower(gsub("[^a-zA-Z0-9]", "", as.character(gene_name)))
   org <- tolower(trimws(as.character(organelle)))
 
+  if (fc %in% c("pseudogene", "pseudo")) return("Pseudogene")
   if (fc == "rrna" || grepl("^rrn", g)) return("Ribosomal RNA")
   if (fc == "trna" || grepl("^trn", g)) return("Transfer RNA")
+
 
   if (org %in% c("plastome", "chloroplast", "plastid", "cp")) {
     if (grepl("^psa[a-z0-9]*$", g) || g %in% c("pafi", "pafii", "ycf3", "ycf4")) return("Photosystem I")
@@ -77,7 +79,8 @@ load_gene_category_colors <- function(colors_csv) {
     "Other plastid CDS"        = "#7570B3",
     "Other mito CDS"           = "#8C564B",
     "Ribosomal RNA"            = "#984EA3",
-    "Transfer RNA"             = "#2166AC"
+    "Transfer RNA"             = "#2166AC",
+    "Pseudogene"               = "#999999"
   )
   load_module_colors(colors_csv, "gene_category", defaults)
 }

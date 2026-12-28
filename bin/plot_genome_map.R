@@ -73,7 +73,8 @@ ir_cols <- load_module_colors(plot_colors, "ir", default_ir_colors)
 exons_dt <- data.table()
 spans_dt <- data.table()
 label_dt <- data.table()
-n_cds <- 0L; n_trna <- 0L; n_rrna <- 0L
+n_cds <- 0L; n_trna <- 0L; n_rrna <- 0L; n_pseudo <- 0L
+
 
 if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
   raw_bed <- tryCatch(
@@ -133,12 +134,18 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
 
       exonic <- bed_dt[ftype %in% c("cds", "trna", "rrna")]
       genes  <- bed_dt[ftype == "gene"]
+      pseudo <- bed_dt[ftype %in% c("pseudogene", "pseudo")]
 
-      if (nrow(exonic) > 0L) {
-        exons_dt <- exonic
+      if (nrow(exonic) > 0L || nrow(pseudo) > 0L) {
+        exons_dt <- rbindlist(list(exonic, pseudo), fill = TRUE)
         spans_dt <- genes
       } else {
         exons_dt <- bed_dt
+      }
+
+      pseudo_lbl <- copy(pseudo)
+      if (nrow(pseudo_lbl) > 0L) {
+        pseudo_lbl[, name := paste0(name, " (pseudo)")]
       }
 
       if (nrow(genes) > 0L) {
@@ -151,23 +158,31 @@ if (nzchar(bed_file) && file.exists(bed_file) && file.info(bed_file)$size > 0) {
           }, logical(1L))
           orphan_ex <- orphan_ex[keep_orphan]
         }
-        label_dt <- rbindlist(list(genes, orphan_ex), fill = TRUE)
+        label_dt <- rbindlist(list(genes, orphan_ex, pseudo_lbl), fill = TRUE)
       } else {
-        label_dt <- exons_dt[, .(
-          start    = min(start),
-          end      = max(end),
-          category = category[1L],
-          color    = color[1L]
-        ), by = .(chr, name, strand)]
+        non_ps_ex <- exons_dt[!(ftype %in% c("pseudogene", "pseudo"))]
+        lbl_main <- if (nrow(non_ps_ex) > 0L) {
+          non_ps_ex[, .(
+            start    = min(start),
+            end      = max(end),
+            category = category[1L],
+            color    = color[1L]
+          ), by = .(chr, name, strand)]
+        } else {
+          data.table()
+        }
+        label_dt <- rbindlist(list(lbl_main, pseudo_lbl), fill = TRUE)
       }
 
       label_dt <- unique(label_dt[, .(chr, start, end, name, category, color)], by = c("chr", "start", "end", "name"))
       setorder(label_dt, chr, start, end)
 
-      n_trna <- nrow(label_dt[category == "Transfer RNA"])
-      n_rrna <- nrow(label_dt[category == "Ribosomal RNA"])
+      n_trna   <- nrow(label_dt[category == "Transfer RNA"])
+      n_rrna   <- nrow(label_dt[category == "Ribosomal RNA"])
+      n_pseudo <- nrow(label_dt[category == "Pseudogene"])
 
-      cds_lbl <- label_dt[!(category %in% c("Transfer RNA", "Ribosomal RNA"))]
+      cds_lbl <- label_dt[!(category %in% c("Transfer RNA", "Ribosomal RNA", "Pseudogene"))]
+
       if (nrow(cds_lbl) > 0L) {
         gkeys <- tolower(gsub("[^a-zA-Z0-9]", "", cds_lbl$name))
         is_ts <- gkeys %in% c("nad1", "nad2", "nad5", "rps12")
@@ -479,8 +494,13 @@ text(0, 0.09, labels = sample_id, cex = 1.15, font = 4, col = "#111111")
 text(0, 0.01, labels = org_label, cex = 0.90, font = 2, col = "#444444")
 text(0, -0.06, labels = sprintf("%s bp | GC: %.2f%%", format(total_bp, big.mark = ","), global_gc_pct),
      cex = 0.80, col = "#222222")
-text(0, -0.13, labels = sprintf("%d CDS | %d tRNA | %d rRNA", n_cds, n_trna, n_rrna),
-     cex = 0.74, col = "#555555")
+feat_lbl <- if (n_pseudo > 0L) {
+  sprintf("%d CDS | %d tRNA | %d rRNA | %d pseudo", n_cds, n_trna, n_rrna, n_pseudo)
+} else {
+  sprintf("%d CDS | %d tRNA | %d rRNA", n_cds, n_trna, n_rrna)
+}
+text(0, -0.13, labels = feat_lbl, cex = 0.72, col = "#555555")
+
 
 circlize::circos.clear()
 
