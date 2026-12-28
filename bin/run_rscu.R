@@ -67,25 +67,29 @@ filter_valid_cds_fasta <- function(in_fa, out_fa, gcode) {
   kept_names <- character(0)
 
   for (nm in names(fa)) {
-    dna <- toupper(gsub("[^A-Z]", "", seqinr::c2s(fa[[nm]])))
+    dna <- gsub("[^A-Z]", "", toupper(seqinr::c2s(fa[[nm]])))
     n <- nchar(dna)
     if (n < 6L || (n %% 3L != 0L)) next
 
-    last_c <- substr(dna, n - 2L, n)
+    last_c <- tolower(substr(dna, n - 2L, n))
     last_aa <- suppressWarnings(tryCatch(
       seqinr::translate(seqinr::s2c(last_c), numcode = gcode, ambiguous = TRUE),
       error = function(e) NA_character_
     ))
-    body <- if (!is.na(last_aa) && identical(last_aa, "*")) substr(dna, 1L, n - 3L) else dna
+    body <- if (length(last_aa) == 1L && !is.na(last_aa) && identical(last_aa, "*")) {
+      substr(dna, 1L, n - 3L)
+    } else {
+      dna
+    }
     if (nchar(body) < 3L) next
 
     aa_vec <- suppressWarnings(tryCatch(
-      seqinr::translate(seqinr::s2c(body), numcode = gcode, ambiguous = TRUE),
+      seqinr::translate(seqinr::s2c(tolower(body)), numcode = gcode, ambiguous = TRUE),
       error = function(e) NULL
     ))
-    if (is.null(aa_vec) || any(aa_vec == "*")) next
+    if (is.null(aa_vec) || any(aa_vec == "*", na.rm = TRUE)) next
 
-    kept_seqs[[length(kept_seqs) + 1L]] <- seqinr::s2c(dna)
+    kept_seqs[[length(kept_seqs) + 1L]] <- seqinr::s2c(tolower(dna))
     kept_names <- c(kept_names, nm)
   }
 
@@ -159,11 +163,11 @@ if (nrow(rscu_matrix_mitogenome) > 0L) {
   write.csv(rscu_matrix_mitogenome, "rscu_matrix_output_mitogenome.csv")
 }
 
-rscu_res_plastome   <- rscu_res_global %>% filter(grepl("_plastome$", Species, ignore.case = TRUE))
-rscu_res_mitogenome <- rscu_res_global %>% filter(grepl("_mitogenome$", Species, ignore.case = TRUE))
+rscu_res_plastome   <- rscu_res_global %>% filter(grepl("_plastome$", Species, ignore.case = TRUE)) %>% droplevels()
+rscu_res_mitogenome <- rscu_res_global %>% filter(grepl("_mitogenome$", Species, ignore.case = TRUE)) %>% droplevels()
 
-rscu_res_plastome$Species   <- sub("_plastome$", "", rscu_res_plastome$Species, ignore.case = TRUE)
-rscu_res_mitogenome$Species <- sub("_mitogenome$", "", rscu_res_mitogenome$Species, ignore.case = TRUE)
+rscu_res_plastome$Species   <- sub("_plastome$", "", as.character(rscu_res_plastome$Species), ignore.case = TRUE)
+rscu_res_mitogenome$Species <- sub("_mitogenome$", "", as.character(rscu_res_mitogenome$Species), ignore.case = TRUE)
 
 hm_width  <- max(plot_width, 14)
 hm_height <- max(plot_height, 7)
@@ -192,7 +196,7 @@ if (nrow(rscu_res_mitogenome) > 0L && length(unique(rscu_res_mitogenome$Species)
 
 for (s_name in valid_names) {
   tryCatch({
-    single_res <- rscu_res_global %>% filter(Species == s_name)
+    single_res <- rscu_res_global %>% filter(Species == s_name) %>% droplevels()
     if (nrow(single_res) == 0L) next
     p <- single_histogram(get_RSCU_out = single_res, title = paste("RSCU Histogram -", s_name))
     if (!is.null(p)) {
@@ -228,8 +232,8 @@ for (sid in paired_ids) {
   tryCatch({
     mt_lbl   <- unname(mt_map[sid])
     pt_lbl   <- unname(pt_map[sid])
-    pair_res <- rscu_res_global %>% filter(Species %in% c(mt_lbl, pt_lbl))
-    pair_res$Species <- ifelse(pair_res$Species == mt_lbl, "Mitogenome", "Plastome")
+    pair_res <- rscu_res_global %>% filter(Species %in% c(mt_lbl, pt_lbl)) %>% droplevels()
+    pair_res$Species <- ifelse(as.character(pair_res$Species) == mt_lbl, "Mitogenome", "Plastome")
 
     p_pair <- suppressMessages(
       histogram_RSCU(get_RSCU_out = pair_res, title = "") +
