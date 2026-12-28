@@ -220,11 +220,14 @@ def clean_gene_name(raw_name):
 
 def classify_feature(gene_key, ftype):
     ft = (ftype or "").strip().lower()
+    if ft in ("pseudogene", "pseudo"):
+        return "pseudogene"
     if ft == "rrna" or gene_key.startswith("rrn"):
         return "rRNA"
     if ft == "trna" or gene_key.startswith("trn"):
         return "tRNA"
     return "CDS"
+
 
 
 def filter_abutting_trna_introns(leaves):
@@ -352,7 +355,7 @@ def load_sample_loci(sample_id, genome_path, bed_path, cds_path, organelle):
     loci = []
 
     for key, ivs in all_intervals.items():
-        specific_fts = {ft: cnt for ft, cnt in ftype_votes[key].items() if ft in ("cds", "trna", "rrna")}
+        specific_fts = {ft: cnt for ft, cnt in ftype_votes[key].items() if ft in ("cds", "trna", "rrna", "pseudogene")}
         primary_ft = max(specific_fts.items(), key=lambda x: x[1])[0] if specific_fts else "gene"
         fclass = classify_feature(key, primary_ft)
         disp = display_votes[key].most_common(1)[0][0] if display_votes[key] else key
@@ -631,7 +634,7 @@ def reconcile_loci_by_sequence(all_loci, n_samples, threads):
         canon_refs = {}
         orphan_idxs = []
         for idx, loc in enumerate(all_loci):
-            if loc["fclass"] == "tRNA":
+            if loc["fclass"] in ("tRNA", "pseudogene"):
                 continue
             occ = len(gene_samples[loc["gene_key"]])
             seq = loc["spliced_seq"]
@@ -707,7 +710,7 @@ def reconcile_loci_by_sequence(all_loci, n_samples, threads):
 
         for loc in all_loci:
             gk = loc["gene_key"]
-            if loc["n_introns"] >= 1 or gk not in spliced_intron_refs:
+            if loc["fclass"] == "pseudogene" or loc["n_introns"] >= 1 or gk not in spliced_intron_refs:
                 continue
             ref_seq, ref_exons, _ = spliced_intron_refs[gk]
             span_seq = loc["span_seq"]
@@ -852,11 +855,12 @@ def main():
         for sid in args.samples:
             info = sample_stats[sid].get(k)
             if info is None:
-                cc, me, mi, st = 0, 0, 0, "Absent"
+                cc, me, mi, st, row_fc = 0, 0, 0, "Absent", fclass
             else:
                 cc = info["copy_count"]
                 me = info["max_exons"]
                 mi = info["max_introns"]
+                row_fc = info["feature_class"]
                 st = "Single-copy" if cc == 1 else "Duplicated"
                 if mi > 0:
                     has_any_intron = True
@@ -867,7 +871,7 @@ def main():
             long_rows.append({
                 "sample_id": sid,
                 "gene": gname,
-                "feature_class": fclass,
+                "feature_class": row_fc,
                 "functional_group": fgroup,
                 "copy_count": cc,
                 "max_exons": me,
@@ -884,9 +888,10 @@ def main():
         st_map = sample_stats[sid]
         n_uniq = len(st_map)
         n_tot = sum(v["copy_count"] for v in st_map.values())
-        n_cds = sum(1 for k in st_map if canon_class[k] == "CDS")
-        n_trna = sum(1 for k in st_map if canon_class[k] == "tRNA")
-        n_rrna = sum(1 for k in st_map if canon_class[k] == "rRNA")
+        n_cds = sum(1 for v in st_map.values() if v["feature_class"] == "CDS")
+        n_trna = sum(1 for v in st_map.values() if v["feature_class"] == "tRNA")
+        n_rrna = sum(1 for v in st_map.values() if v["feature_class"] == "rRNA")
+        n_pseudo = sum(1 for v in st_map.values() if v["feature_class"] == "pseudogene")
         n_dup = sum(1 for v in st_map.values() if v["copy_count"] >= 2)
         n_intr = sum(1 for v in st_map.values() if v["max_introns"] >= 1)
         n_miss = len(ordered_keys) - n_uniq
@@ -898,6 +903,7 @@ def main():
             "unique_cds": n_cds,
             "unique_trna": n_trna,
             "unique_rrna": n_rrna,
+            "unique_pseudogenes": n_pseudo,
             "duplicated_genes": n_dup,
             "intron_containing_genes": n_intr,
             "absent_vs_pangenome": n_miss,
@@ -910,9 +916,10 @@ def main():
     mat_fields = ["gene", "feature_class", "functional_group"] + list(args.samples)
     sum_fields = [
         "sample_id", "unique_genes", "total_gene_copies",
-        "unique_cds", "unique_trna", "unique_rrna",
+        "unique_cds", "unique_trna", "unique_rrna", "unique_pseudogenes",
         "duplicated_genes", "intron_containing_genes", "absent_vs_pangenome",
     ]
+
     rec_fields = [
         "sample_id", "chrom", "start", "end", "raw_name", "reconciled_name",
         "action", "pident", "coverage_pct", "introns_before", "introns_after",

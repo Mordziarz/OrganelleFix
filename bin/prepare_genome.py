@@ -157,6 +157,8 @@ def canonicalize_ftype(raw_ftype, gene_name):
         return "tRNA"
     if ft == "rrna":
         return "rRNA"
+    if ft in ("pseudogene", "pseudo"):
+        return "pseudogene"
     if ft in ("exon", ".", "") or re.fullmatch(r"\d+(\.\d+)?", ft):
         g = gene_name.lower()
         if g.startswith("rrn"):
@@ -400,13 +402,24 @@ def standardize_bed_rows(raw_rows):
                             cleaned[ci][4] = spec_type
 
     cleaned = merge_overlapping_gene_spans(cleaned)
+    if any(r[4] == "CDS" for r in cleaned):
+        typed_by_gene = defaultdict(list)
+        for r in cleaned:
+            if r[4] in ("CDS", "tRNA", "rRNA"):
+                typed_by_gene[(r[0], r[3].lower())].append((r[1], r[2]))
+        for r in cleaned:
+            if r[4] == "gene":
+                ivs = typed_by_gene.get((r[0], r[3].lower()), [])
+                if not any(cs < r[2] and ce > r[1] for cs, ce in ivs):
+                    r[4] = "pseudogene"
 
-    ftype_rank = {"gene": 0, "CDS": 1, "rRNA": 2, "tRNA": 3}
+    ftype_rank = {"gene": 0, "CDS": 1, "rRNA": 2, "tRNA": 3, "pseudogene": 4}
     dedup = sorted(
         {tuple(r) for r in cleaned},
         key=lambda r: (r[0], r[1], -r[2], ftype_rank.get(r[4], 9), r[3].lower()),
     )
     return dedup
+
 
 
 def main():

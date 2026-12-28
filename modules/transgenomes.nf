@@ -42,10 +42,13 @@ def collapse_bed(in_bed, out_bed):
     gene_groups = defaultdict(list)
     non_genes = []
     for c, s, e, n, ft, st in rows:
+        if ft in ("pseudogene", "pseudo"):
+            continue
         if ft == "gene":
             gene_groups[(c, n.lower(), st)].append((s, e, n))
         else:
             non_genes.append((c, s, e, n, ft, st))
+
 
     merged_genes = []
     for (c, gkey, st), ivs in gene_groups.items():
