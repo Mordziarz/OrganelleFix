@@ -44,7 +44,6 @@ feat_files <- split_files(feat_str)
 bed_files  <- split_files(bed_str)
 tsv_files  <- split_files(tsv_str)
 
-# Optional comparison_group metadata
 group_map <- character(0)
 if (nzchar(samples_table) && file.exists(samples_table)) {
   st <- tryCatch(fread(samples_table, data.table = TRUE), error = function(e) data.table())
@@ -60,7 +59,6 @@ if (nzchar(samples_table) && file.exists(samples_table)) {
   }
 }
 
-# Load IR summary tables (region lengths per sample)
 ir_meta_list <- lapply(tsv_files, function(f) {
   tryCatch(fread(f, sep = "\t", na.strings = c("NA", ""), data.table = TRUE), error = function(e) NULL)
 })
@@ -73,7 +71,6 @@ if (nrow(ir_meta) > 0L) {
   }
 }
 
-# Load IR BED intervals per sample
 ir_beds_map <- list()
 for (bf in bed_files) {
   sid <- sub("_ir_regions\\.bed$", "", basename(bf))
@@ -87,7 +84,7 @@ for (bf in bed_files) {
   )
   if (nrow(bdt) > 0L && ncol(bdt) >= 4L) {
     ir_beds_map[[sid]] <- data.table(
-      start  = as.numeric(bdt$V2) + 1,  # 1-based closed
+      start  = as.numeric(bdt$V2) + 1, 
       end    = as.numeric(bdt$V3),
       region = trimws(as.character(bdt$V4))
     )
@@ -96,7 +93,6 @@ for (bf in bed_files) {
   }
 }
 
-# Helper: find first matching column name by regex (case-insensitive)
 find_col <- function(nms, patterns) {
   low <- tolower(nms)
   for (pat in patterns) {
@@ -106,7 +102,6 @@ find_col <- function(nms, patterns) {
   NULL
 }
 
-# Helper: infer sample_id from column or filename
 infer_sample_id <- function(dt, filepath, known_samples) {
   sc <- find_col(names(dt), c("^sample_id$", "^sample$", "^species$", "^genome$"))
   if (!is.null(sc)) {
@@ -119,7 +114,6 @@ infer_sample_id <- function(dt, filepath, known_samples) {
     }
   }
   bn <- basename(filepath)
-  # Try exact prefix match against known sample IDs (longest first)
   if (length(known_samples) > 0L) {
     ks <- known_samples[order(-nchar(known_samples))]
     for (s in ks) {
@@ -129,7 +123,6 @@ infer_sample_id <- function(dt, filepath, known_samples) {
   sub("_(plastome|mitogenome)?_?(ssr|repeats|microsat).*$", "", bn, ignore.case = TRUE)
 }
 
-# Assign a 1-based interval [s, e] to LSC/IRb/SSC/IRa/Junction/No_IR
 assign_region <- function(s_vec, e_vec, reg_dt) {
   n <- length(s_vec)
   if (is.null(reg_dt) || nrow(reg_dt) == 0L) return(rep("No_IR", n))
@@ -145,7 +138,6 @@ assign_region <- function(s_vec, e_vec, reg_dt) {
     } else if (length(uov) > 1L) {
       out[i] <- "Junction"
     } else {
-      # Nearest boundary fallback
       mid <- (s + e) / 2
       ov_m <- reg_dt[start <= mid & end >= mid]$region
       out[i] <- if (length(ov_m) > 0L) ov_m[1L] else "Other"
@@ -166,9 +158,6 @@ ir_cols <- load_module_colors(plot_colors, "ir", default_ir_colors)
 
 known_samples <- unique(c(names(ir_beds_map), if (nrow(ir_meta) > 0L) ir_meta$sample_id else character(0)))
 
-# ==================================================================
-# MODE 1: SSR BY IR REGION
-# ==================================================================
 if (mode == "ssr") {
   out_ann <- "plastome_ssr_annotated_ir.tsv"
   out_sum <- "plastome_ssr_ir_summary.tsv"
@@ -231,7 +220,6 @@ if (mode == "ssr") {
   ann_dt <- rbindlist(all_rows, fill = TRUE)
   fwrite(ann_dt, out_ann, sep = "\t", na = "NA")
 
-  # Build complete sample x region summary with density (SSRs / kb)
   reg_order <- c("LSC", "IRb", "SSC", "IRa", "Junction", "No_IR")
   sum_rows <- list()
 
@@ -277,7 +265,6 @@ if (mode == "ssr") {
   dyn_height <- max(plot_height, length(unique(sum_dt$sample_id)) * 0.45 + 1.8)
   sum_dt[, sample_id := factor(sample_id, levels = rev(unique(sample_id)))]
 
-  # Plot 1: SSR counts per IR region (stacked horizontal bar)
   p_cnt <- ggplot(sum_dt, aes(x = sample_id, y = count, fill = IR_Region)) +
     geom_col(position = position_stack(reverse = TRUE), width = 0.68, color = "white", linewidth = 0.25) +
     coord_flip() +
@@ -291,7 +278,6 @@ if (mode == "ssr") {
   }
   save_custom_plot(p_cnt, "plastome_ssr_ir_counts", plot_format, plot_width, dyn_height, plot_dpi)
 
-  # Plot 2: SSR density (SSRs / kb) per plastome region
   dens_dt <- sum_dt[IR_Region %in% c("LSC", "IRb", "SSC", "IRa") & !is.na(density_per_kb)]
   if (nrow(dens_dt) > 0L) {
     p_dens <- ggplot(dens_dt, aes(x = sample_id, y = density_per_kb, fill = IR_Region)) +
@@ -308,7 +294,6 @@ if (mode == "ssr") {
     save_custom_plot(p_dens, "plastome_ssr_ir_density", plot_format, plot_width, max(dyn_height, 5.5), plot_dpi)
   }
 
-  # Plot 3: SSR motif classes across plastome regions
   valid_types <- unique(ann_dt$SSR_Class[!(ann_dt$SSR_Class %in% c("All", "NA", ""))])
   if (length(valid_types) >= 2L) {
     default_ssr_colors <- c(
@@ -337,9 +322,6 @@ if (mode == "ssr") {
   quit(save = "no", status = 0)
 }
 
-# ==================================================================
-# MODE 2: REPEATS BY IR REGION PAIR
-# ==================================================================
 if (mode == "repeats") {
   out_ann <- "plastome_repeats_annotated_ir.tsv"
   out_sum <- "plastome_repeats_ir_summary.tsv"
@@ -442,7 +424,6 @@ if (mode == "repeats") {
   dyn_height <- max(plot_height, length(unique(sum_dt$sample_id)) * 0.45 + 1.8)
   sum_dt[, sample_id := factor(sample_id, levels = rev(unique(sample_id)))]
 
-  # Plot 1: Repeat counts per IR region pair
   p_pairs <- ggplot(sum_dt, aes(x = sample_id, y = count, fill = Region_Pair)) +
     geom_col(position = position_stack(reverse = TRUE), width = 0.68, color = "white", linewidth = 0.25) +
     coord_flip() +
@@ -456,7 +437,6 @@ if (mode == "repeats") {
   }
   save_custom_plot(p_pairs, "plastome_repeats_ir_pairs", plot_format, plot_width, dyn_height, plot_dpi)
 
-  # Plot 2: Repeat types across region pairs
   valid_types <- unique(ann_dt$Repeat_Class[!(ann_dt$Repeat_Class %in% c("All", "NA", ""))])
   if (length(valid_types) >= 2L) {
     default_rep_colors <- c(

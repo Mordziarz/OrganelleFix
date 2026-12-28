@@ -125,7 +125,6 @@ if (nrow(rscu_res_mitogenome) > 0L && length(unique(rscu_res_mitogenome$Species)
   }, finally = dev.off())
 }
 
-# Individual per-genome RSCU histograms
 for (i in seq_along(sample_names)) {
   s_name <- sample_names[i]
   s_file <- samples_table$sequence_path[i]
@@ -150,7 +149,6 @@ for (i in seq_along(sample_names)) {
   }, finally = dev.off())
 }
 
-# Paired Mitogenome vs. Plastome RSCU histograms (for samples having both organelles)
 all_species <- unique(as.character(rscu_res_global$Species))
 pt_species  <- all_species[grepl("_plastome$", all_species, ignore.case = TRUE)]
 mt_species  <- all_species[grepl("_mitogenome$", all_species, ignore.case = TRUE)]

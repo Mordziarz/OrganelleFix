@@ -159,7 +159,6 @@ def filter_one_to_one_blocks(hits, q_len, s_len, max_overlap=0.20):
         s_mid = ((h["sstart"] + h["send"]) / 2.0) / s_denom
         pos_diff = abs(q_mid - s_mid)
         is_col = 1.0 if h["orientation"] == "collinear" else 0.0
-        # Gentle tie-break favoring collinearity (+1%) and relative positional proximity (-0.5%)
         eff_score = h["bitscore"] * (1.0 + 0.01 * is_col - 0.005 * pos_diff)
         return (eff_score, h["bitscore"], h["length"])
 
@@ -247,7 +246,6 @@ def main():
             threads=args.threads,
         )
 
-        # Keep all raw hits for pairwise dotplots (preserves IR/repeat anti-diagonals)
         for h in raw_hits:
             pairwise_links.append({
                 "sample_1": s1,
@@ -264,7 +262,6 @@ def main():
                 "orientation": h["orientation"],
             })
 
-        # Filter to 1-to-1 primary syntenic blocks for ribbons and summary statistics
         one_to_one = filter_one_to_one_blocks(
             raw_hits,
             q_len=g1["total_bp"],

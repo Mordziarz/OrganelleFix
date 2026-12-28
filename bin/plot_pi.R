@@ -104,7 +104,6 @@ gw_dt[, gene_ordered := factor(gene, levels = order_dt$gene)]
 gw_multi  <- gw_dt[n_win >= 2L][order(gene_ordered, midpoint)]
 gw_single <- gw_dt[n_win == 1L]
 
-# 1. Faceted overview split gene by gene (genomic order)
 n_genes <- nrow(order_dt)
 n_cols  <- min(6L, max(2L, as.integer(ceiling(sqrt(n_genes)))))
 n_rows  <- as.integer(ceiling(n_genes / n_cols))
@@ -163,7 +162,6 @@ save_custom_plot(
   plot_dpi
 )
 
-# 2. Individual sliding-window plot per gene
 per_gene_dir <- "per_gene_sliding_windows"
 dir.create(per_gene_dir, showWarnings = FALSE, recursive = TRUE)
 
