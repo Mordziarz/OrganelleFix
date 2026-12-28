@@ -426,7 +426,14 @@ def standardize_bed_rows(raw_rows):
                     cs < r[2] and ce > r[1] for cs, ce in ivs
                 )
                 if not has_child:
-                    r[4] = "pseudogene"
+                    g_low = r[3].lower()
+                    if g_low.startswith("trn"):
+                        r[4] = "tRNA"
+                    elif g_low.startswith("rrn"):
+                        r[4] = "rRNA"
+                    else:
+                        r[4] = "pseudogene"
+
 
     cleaned = merge_overlapping_gene_spans(cleaned)
 
