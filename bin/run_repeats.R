@@ -93,6 +93,9 @@ canonicalize_arms <- function(dt) {
 merge_blast_hsps <- function(dt, max_gap = 50, min_identity = 90, min_spacer = 20) {
   if (nrow(dt) == 0L || max_gap <= 0) return(dt)
   dt <- copy(dt)
+
+  setorder(dt, Sequence, Type, Start1, End1, Start2, End2, -BitScore)
+  dt <- unique(dt, by = c("Sequence", "Type", "Start1", "End1", "Start2", "End2"))
   dt[, IdentMatches := round((as.numeric(Identity) / 100) * as.numeric(Length))]
 
   res_list   <- list()
@@ -111,13 +114,29 @@ merge_blast_hsps <- function(dt, max_gap = 50, min_identity = 90, min_spacer = 2
         setorder(pair_dt, Start1, -Start2, -BitScore)
       }
 
-      merged_rows <- list()
-      curr <- pair_dt[1L]
+      chains <- list()
+      closed <- list()
 
-      if (nrow(pair_dt) > 1L) {
-        for (i in 2:nrow(pair_dt)) {
-          nxt <- pair_dt[i]
+      for (i in seq_len(nrow(pair_dt))) {
+        nxt <- pair_dt[i]
 
+        if (length(chains) > 0L) {
+          keep_active <- logical(length(chains))
+          for (ci in seq_along(chains)) {
+            if ((nxt$Start1 - chains[[ci]]$End1 - 1) > max_gap) {
+              closed[[length(closed) + 1L]] <- chains[[ci]]
+            } else {
+              keep_active[ci] <- TRUE
+            }
+          }
+          chains <- chains[keep_active]
+        }
+
+        best_ci <- NA_integer_
+        best_gap_sum <- Inf
+
+        for (ci in seq_along(chains)) {
+          curr <- chains[[ci]]
           gap1 <- nxt$Start1 - curr$End1 - 1
           gap2 <- if (is_direct) {
             nxt$Start2 - curr$End2 - 1
@@ -125,14 +144,9 @@ merge_blast_hsps <- function(dt, max_gap = 50, min_identity = 90, min_spacer = 2
             curr$Start2 - nxt$End2 - 1
           }
 
-          compatible <- (
-            gap1 >= 0 && gap2 >= 0 &&
+          if (gap1 >= 0 && gap2 >= 0 &&
               gap1 <= max_gap && gap2 <= max_gap &&
-              abs(gap1 - gap2) <= max_indel_diff
-          )
-
-          merged <- FALSE
-          if (compatible) {
+              abs(gap1 - gap2) <= max_indel_diff) {
             new_s1 <- min(curr$Start1, nxt$Start1)
             new_e1 <- max(curr$End1, nxt$End1)
             new_s2 <- min(curr$Start2, nxt$Start2)
@@ -145,33 +159,42 @@ merge_blast_hsps <- function(dt, max_gap = 50, min_identity = 90, min_spacer = 2
               new_id_m <- as.numeric(curr$IdentMatches) + as.numeric(nxt$IdentMatches)
               new_id   <- (new_id_m / new_len) * 100
 
-              if (new_id >= min_identity) {
-                curr$Start1       <- new_s1
-                curr$End1         <- new_e1
-                curr$Start2       <- new_s2
-                curr$End2         <- new_e2
-                curr$Length       <- new_len
-                curr$Identity     <- new_id
-                curr$IdentMatches <- new_id_m
-                curr$Mismatches   <- as.numeric(curr$Mismatches) + as.numeric(nxt$Mismatches)
-                curr$GapOpens     <- as.numeric(curr$GapOpens) + as.numeric(nxt$GapOpens) + 1
-                curr$BitScore     <- as.numeric(curr$BitScore) + as.numeric(nxt$BitScore)
-                curr$Evalue       <- min(as.numeric(curr$Evalue), as.numeric(nxt$Evalue))
-                merged <- TRUE
+              if (new_id >= min_identity && (gap1 + gap2) < best_gap_sum) {
+                best_gap_sum <- gap1 + gap2
+                best_ci <- ci
               }
             }
           }
+        }
 
-          if (!merged) {
-            merged_rows[[length(merged_rows) + 1L]] <- curr
-            curr <- nxt
-          }
+        if (!is.na(best_ci)) {
+          curr <- chains[[best_ci]]
+          new_s1 <- min(curr$Start1, nxt$Start1)
+          new_e1 <- max(curr$End1, nxt$End1)
+          new_s2 <- min(curr$Start2, nxt$Start2)
+          new_e2 <- max(curr$End2, nxt$End2)
+          new_len  <- max(new_e1 - new_s1 + 1, new_e2 - new_s2 + 1)
+          new_id_m <- as.numeric(curr$IdentMatches) + as.numeric(nxt$IdentMatches)
+
+          curr$Start1       <- new_s1
+          curr$End1         <- new_e1
+          curr$Start2       <- new_s2
+          curr$End2         <- new_e2
+          curr$Length       <- new_len
+          curr$Identity     <- (new_id_m / new_len) * 100
+          curr$IdentMatches <- new_id_m
+          curr$Mismatches   <- as.numeric(curr$Mismatches) + as.numeric(nxt$Mismatches)
+          curr$GapOpens     <- as.numeric(curr$GapOpens) + as.numeric(nxt$GapOpens) + 1
+          curr$BitScore     <- as.numeric(curr$BitScore) + as.numeric(nxt$BitScore)
+          curr$Evalue       <- min(as.numeric(curr$Evalue), as.numeric(nxt$Evalue))
+          chains[[best_ci]] <- curr
+        } else {
+          chains[[length(chains) + 1L]] <- nxt
         }
       }
 
-      merged_rows[[length(merged_rows) + 1L]] <- curr
       result_idx <- result_idx + 1L
-      res_list[[result_idx]] <- rbindlist(merged_rows, fill = TRUE)
+      res_list[[result_idx]] <- rbindlist(c(closed, chains), fill = TRUE)
     }
   }
 
@@ -180,6 +203,7 @@ merge_blast_hsps <- function(dt, max_gap = 50, min_identity = 90, min_spacer = 2
   out[, IdentMatches := NULL]
   out
 }
+
 
 deduplicate_repeat_pairs_overlap <- function(dt, min_overlap = 0.80) {
   if (nrow(dt) <= 1L) return(dt)
@@ -195,35 +219,48 @@ deduplicate_repeat_pairs_overlap <- function(dt, min_overlap = 0.80) {
   n_rows <- nrow(dt)
   s1 <- dt$Start1; e1 <- dt$End1
   s2 <- dt$Start2; e2 <- dt$End2
+  is_large <- dt$Length >= 1000
 
   keep_flags <- logical(n_rows)
-  kept_s1 <- numeric(0); kept_e1 <- numeric(0)
-  kept_s2 <- numeric(0); kept_e2 <- numeric(0)
+  kept_s1 <- numeric(n_rows); kept_e1 <- numeric(n_rows)
+  kept_s2 <- numeric(n_rows); kept_e2 <- numeric(n_rows)
+  kept_large <- logical(n_rows)
+  n_kept <- 0L
 
   for (i in seq_len(n_rows)) {
-    if (length(kept_s1) == 0L) {
+    if (n_kept == 0L) {
+      n_kept <- 1L
       keep_flags[i] <- TRUE
-      kept_s1 <- s1[i]; kept_e1 <- e1[i]
-      kept_s2 <- s2[i]; kept_e2 <- e2[i]
+      kept_s1[1L] <- s1[i]; kept_e1[1L] <- e1[i]
+      kept_s2[1L] <- s2[i]; kept_e2[1L] <- e2[i]
+      kept_large[1L] <- is_large[i]
       next
     }
 
-    ov1 <- pmin(e1[i], kept_e1) - pmax(s1[i], kept_s1) + 1
-    ov2 <- pmin(e2[i], kept_e2) - pmax(s2[i], kept_s2) + 1
+    idx_k <- seq_len(n_kept)
+    ks1 <- kept_s1[idx_k]; ke1 <- kept_e1[idx_k]
+    ks2 <- kept_s2[idx_k]; ke2 <- kept_e2[idx_k]
 
-    len1_min <- pmin(e1[i] - s1[i] + 1, kept_e1 - kept_s1 + 1)
-    len2_min <- pmin(e2[i] - s2[i] + 1, kept_e2 - kept_s2 + 1)
+    ov1 <- pmin(e1[i], ke1) - pmax(s1[i], ks1) + 1
+    ov2 <- pmin(e2[i], ke2) - pmax(s2[i], ks2) + 1
 
+    len1_min <- pmin(e1[i] - s1[i] + 1, ke1 - ks1 + 1)
+    len2_min <- pmin(e2[i] - s2[i] + 1, ke2 - ks2 + 1)
+
+    same_scale <- (kept_large[idx_k] == is_large[i])
     is_dup <- any(
-      ov1 > 0 & ov2 > 0 &
+      same_scale &
+        ov1 > 0 & ov2 > 0 &
         (ov1 / len1_min) >= min_overlap &
         (ov2 / len2_min) >= min_overlap
     )
 
     if (!is_dup) {
+      n_kept <- n_kept + 1L
       keep_flags[i] <- TRUE
-      kept_s1 <- c(kept_s1, s1[i]); kept_e1 <- c(kept_e1, e1[i])
-      kept_s2 <- c(kept_s2, s2[i]); kept_e2 <- c(kept_e2, e2[i])
+      kept_s1[n_kept] <- s1[i]; kept_e1[n_kept] <- e1[i]
+      kept_s2[n_kept] <- s2[i]; kept_e2[n_kept] <- e2[i]
+      kept_large[n_kept] <- is_large[i]
     }
   }
 
@@ -424,9 +461,22 @@ if (nrow(repeats_dt) > 0L && !is.null(gff_file) && file.exists(gff_file) && file
     res <- character(length(start_pos))
     if (nrow(gff_subset) == 0L) return(rep("Not Provided", length(start_pos)))
 
-    exonic_dt <- gff_subset[tolower(Type) %in% c("cds", "trna", "rrna")]
-    gene_dt   <- gff_subset[tolower(Type) == "gene"]
-    flank_dt  <- if (nrow(gene_dt) > 0L) gene_dt else gff_subset
+    exonic_dt      <- gff_subset[tolower(Type) %in% c("cds", "trna", "rrna")]
+    gene_dt        <- gff_subset[tolower(Type) == "gene"]
+    exon_names_low <- unique(tolower(exonic_dt$Name))
+
+    if (nrow(gene_dt) > 0L) {
+      if (nrow(exonic_dt) > 0L) {
+        is_orphan <- vapply(seq_len(nrow(exonic_dt)), function(k) {
+          !any(gene_dt$start <= exonic_dt$start[k] & gene_dt$end >= exonic_dt$end[k])
+        }, logical(1L))
+        flank_dt <- rbindlist(list(gene_dt, exonic_dt[is_orphan]), use.names = TRUE, fill = TRUE)
+      } else {
+        flank_dt <- gene_dt
+      }
+    } else {
+      flank_dt <- gff_subset
+    }
 
     for (i in seq_along(start_pos)) {
       s <- min(start_pos[i], end_pos[i])
@@ -441,7 +491,7 @@ if (nrow(repeats_dt) > 0L && !is.null(gff_file) && file.exists(gff_file) && file
 
       ov_gn <- if (nrow(gene_dt) > 0L) gene_dt[start <= e & end >= s] else gff_subset[start <= e & end >= s]
       if (nrow(ov_gn) > 0L) {
-        lbl <- if (nrow(exonic_dt) > 0L) paste0(ov_gn$Name, " (Intron)") else ov_gn$Name
+        lbl <- ifelse(tolower(ov_gn$Name) %in% exon_names_low, paste0(ov_gn$Name, " (Intron)"), ov_gn$Name)
         res[i] <- paste(unique(lbl), collapse = ", ")
         next
       }
@@ -455,13 +505,16 @@ if (nrow(repeats_dt) > 0L && !is.null(gff_file) && file.exists(gff_file) && file
     res
   }
 
+  n_fasta_seqs <- length(grep("^>", readLines(fasta_file, warn = FALSE)))
+  allow_single_fallback <- (n_fasta_seqs == 1L && uniqueN(gff_genes$ID) == 1L)
   for (seq_id in unique(repeats_dt$Sequence)) {
     chrom_subset <- gff_genes[ID == seq_id]
-    if (nrow(chrom_subset) == 0L) chrom_subset <- gff_genes
+    if (nrow(chrom_subset) == 0L && allow_single_fallback) chrom_subset <- gff_genes
     seq_rows <- which(repeats_dt$Sequence == seq_id)
     repeats_dt[seq_rows, Context1 := get_gene_context(Start1, End1, chrom_subset)]
     repeats_dt[seq_rows, Context2 := get_gene_context(Start2, End2, chrom_subset)]
   }
+
 } else if (nrow(repeats_dt) > 0L) {
   repeats_dt[, `:=`(Context1 = "Not Provided", Context2 = "Not Provided")]
 } else {

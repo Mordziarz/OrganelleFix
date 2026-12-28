@@ -64,13 +64,18 @@ sample_groups <- setNames(asm_dt$comparison_group, asm_dt$sample_id)
 comp_issues <- list()
 
 if (nrow(cds_dt) > 0L && n_samples >= 2L) {
-  cds_dt[, length_bp := as.numeric(length_bp)]
-  gene_stats <- cds_dt[!is.na(length_bp) & length_bp > 0, .(
-    n_present  = uniqueN(sample_id),
-    median_len = median(length_bp),
-    max_len    = max(length_bp),
-    min_len    = min(length_bp)
+  cds_dt[, length_bp := suppressWarnings(as.numeric(length_bp))]
+  per_sample_gene <- cds_dt[!is.na(length_bp) & length_bp > 0, .(
+    rep_len = max(length_bp)
+  ), by = .(sample_id, gene)]
+
+  gene_stats <- per_sample_gene[, .(
+    n_present  = .N,
+    median_len = median(rep_len),
+    max_len    = max(rep_len),
+    min_len    = min(rep_len)
   ), by = gene]
+
   
   cds_joined <- merge(cds_dt, gene_stats, by = "gene", all.x = TRUE)
   
@@ -96,7 +101,7 @@ if (nrow(cds_dt) > 0L && n_samples >= 2L) {
     pair_outliers <- gene_stats[n_present == 2L & max_len > 0 & ((max_len - min_len) / max_len * 100 > length_dev_pct)]
     if (nrow(pair_outliers) > 0L) {
       for (g in pair_outliers$gene) {
-        sub_g <- cds_dt[gene == g]
+        sub_g <- per_sample_gene[gene == g]
         for (sid in unique(sub_g$sample_id)) {
           comp_issues[[length(comp_issues) + 1L]] <- data.table(
             sample_id = sid,
@@ -106,7 +111,7 @@ if (nrow(cds_dt) > 0L && n_samples >= 2L) {
             severity = "WARNING",
             issue_type = "ortholog_length_discrepancy",
             details = sprintf("CDS length differs by >%g%% between the 2 samples (%d vs %d bp).",
-                              length_dev_pct, as.integer(min(sub_g$length_bp)), as.integer(max(sub_g$length_bp))),
+                              length_dev_pct, as.integer(min(sub_g$rep_len)), as.integer(max(sub_g$rep_len))),
             suggested_action = "Compare CDS boundaries between both samples."
           )
         }
@@ -114,11 +119,12 @@ if (nrow(cds_dt) > 0L && n_samples >= 2L) {
     }
   }
 
-  
   if (n_samples >= 3L) {
-    core_genes <- gene_stats[n_present >= ceiling(0.7 * n_samples) & n_present < n_samples, gene]
+    min_core <- if (n_samples == 3L) 2L else as.integer(ceiling(0.7 * n_samples))
+    core_genes <- gene_stats[n_present >= min_core & n_present < n_samples, gene]
     for (g in core_genes) {
-      present_s <- unique(cds_dt[gene == g, sample_id])
+      present_s <- unique(per_sample_gene[gene == g, sample_id])
+
       missing_s <- setdiff(all_samples, present_s)
       for (ms in missing_s) {
         comp_issues[[length(comp_issues) + 1L]] <- data.table(

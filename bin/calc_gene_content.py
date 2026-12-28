@@ -24,6 +24,88 @@ SKIP_FEATURE_TYPES = {
     "regulatory", "ncrna", "origin", "rep_origin",
 }
 
+TRANS_SPLICED_BY_ORG = {
+    "plastome": {"rps12"},
+    "mitogenome": {"nad1", "nad2", "nad5"},
+}
+
+
+def parse_cds_metadata(cds_path):
+    cds_info = {}
+    if not os.path.exists(cds_path) or os.path.getsize(cds_path) == 0:
+        return cds_info
+    for rec in SeqIO.parse(cds_path, "fasta"):
+        m = re.search(r"gene=([^\s]+)", rec.description, re.IGNORECASE)
+        raw = m.group(1) if m else rec.id
+        key, disp = clean_gene_name(raw)
+        if key is None:
+            continue
+        m_ex = re.search(r"exons=(\d+)", rec.description, re.IGNORECASE)
+        n_ex = int(m_ex.group(1)) if m_ex else 1
+        seq_s = str(rec.seq).upper()
+        prev = cds_info.get(key)
+        if prev is None or (n_ex, len(seq_s)) > (prev["n_exons"], len(prev["seq"])):
+            cds_info[key] = {"name": disp, "n_exons": n_ex, "seq": seq_s}
+    return cds_info
+
+
+def merge_origin_wrapped_loci(loci, genome_dict):
+    by_group = defaultdict(list)
+    for idx, loc in enumerate(loci):
+        by_group[(loc["chrom"], loc["gene_key"], loc["strand"])].append(idx)
+    merged_indices = set()
+    new_loci = []
+    for (ch, gk, st), idxs in by_group.items():
+        rec = genome_dict.get(ch)
+        if rec is None or len(idxs) < 2:
+            continue
+        seq_len = len(rec.seq)
+        at_start = [i for i in idxs if loci[i]["start"] == 0]
+        at_end = [i for i in idxs if loci[i]["end"] == seq_len]
+        if len(at_start) == 1 and len(at_end) == 1 and at_start[0] != at_end[0]:
+            i0, iL = at_start[0], at_end[0]
+            l0, lL = loci[i0], loci[iL]
+            n_ex = max(1, lL["n_exons"] + l0["n_exons"] - 1)
+            spliced = (l0["spliced_seq"] + lL["spliced_seq"]) if st == "-" else (lL["spliced_seq"] + l0["spliced_seq"])
+            span_seq = (l0["span_seq"] + lL["span_seq"]) if st == "-" else (lL["span_seq"] + l0["span_seq"])
+            merged_loc = dict(lL)
+            merged_loc.update({
+                "exons": list(lL["exons"]) + list(l0["exons"]),
+                "n_exons": n_ex,
+                "n_introns": max(0, n_ex - 1),
+                "span_len": lL["span_len"] + l0["span_len"],
+                "spliced_seq": spliced,
+                "span_seq": span_seq,
+            })
+            merged_indices.update((i0, iL))
+            new_loci.append(merged_loc)
+    return [loc for idx, loc in enumerate(loci) if idx not in merged_indices] + new_loci
+
+
+def collapse_trans_spliced_loci(loci, organelle, cds_info):
+    ts_genes = TRANS_SPLICED_BY_ORG.get(organelle.lower(), set())
+    if not ts_genes:
+        return loci
+    kept = []
+    ts_buckets = defaultdict(list)
+    for loc in loci:
+        if loc["gene_key"] in ts_genes:
+            ts_buckets[loc["gene_key"]].append(loc)
+        else:
+            kept.append(loc)
+    for gk, bucket in ts_buckets.items():
+        primary = max(bucket, key=lambda x: (x["n_exons"], x["span_len"]))
+        cinfo = cds_info.get(gk)
+        merged = dict(primary)
+        if cinfo and cinfo["n_exons"] >= primary["n_exons"]:
+            merged["n_exons"] = max(1, cinfo["n_exons"])
+            merged["n_introns"] = max(0, cinfo["n_exons"] - 1)
+            merged["spliced_seq"] = cinfo["seq"]
+        merged["span_len"] = sum(x["span_len"] for x in bucket)
+        kept.append(merged)
+    return kept
+
+
 RRNA_ALIASES = {
     "16s": ("rrn16", "rrn16"), "16srrna": ("rrn16", "rrn16"), "rrn16": ("rrn16", "rrn16"),
     "rrn16s": ("rrn16", "rrn16"), "rrs": ("rrn16", "rrn16"),
@@ -200,10 +282,12 @@ def extract_span_seq(genome_dict, chrom, start, end, strand):
 def load_sample_loci(sample_id, genome_path, bed_path, cds_path, organelle):
     genome_dict = {r.id: r for r in SeqIO.parse(genome_path, "fasta")} if os.path.exists(genome_path) else {}
 
+    cds_info = parse_cds_metadata(cds_path)
     all_intervals = defaultdict(list)
     ftype_votes = defaultdict(Counter)
     display_votes = defaultdict(Counter)
-    has_gene_spans = defaultdict(bool)
+    gene_span_coords = defaultdict(set)
+
 
     if os.path.exists(bed_path) and os.path.getsize(bed_path) > 0:
         with open(bed_path, "r") as fh:
@@ -236,7 +320,7 @@ def load_sample_loci(sample_id, genome_path, bed_path, cds_path, organelle):
                 display_votes[key][disp] += 1
                 ftype_votes[key][ftype] += 1
                 if ftype == "gene":
-                    has_gene_spans[key] = True
+                    gene_span_coords[(key, chrom, strand)].add((start, end))
                 all_intervals[key].append((chrom, start, end, strand))
 
     bare_keys = [k for k in list(all_intervals.keys()) if re.match(r"^trn[a-z]{1,2}$", k)]
@@ -292,8 +376,10 @@ def load_sample_loci(sample_id, genome_path, bed_path, cds_path, organelle):
                     cur_end = e
             comps.append((cur_comp[0][0], cur_end, cur_comp))
 
+            g_spans = gene_span_coords.get((key, ch, st), set())
             atomic = []
             for cs, ce, civs in comps:
+                has_pg = any(iv in g_spans for iv in civs)
                 leaves = []
                 for s, e in sorted(civs, key=lambda x: (x[1] - x[0], x[0])):
                     contained = [lv for lv in leaves if s <= lv[0] and lv[1] <= e and (s, e) != lv]
@@ -309,20 +395,21 @@ def load_sample_loci(sample_id, genome_path, bed_path, cds_path, organelle):
                 leaves.sort()
                 if fclass == "tRNA":
                     leaves = filter_abutting_trna_introns(leaves)
-                atomic.append((cs, ce, leaves, len(leaves) >= 2))
+                atomic.append((cs, ce, leaves, len(leaves) >= 2, has_pg))
 
             idx = 0
             while idx < len(atomic):
-                bs, be, exs, is_comp = atomic[idx]
+                bs, be, exs, is_comp, has_pg = atomic[idx]
                 if is_comp:
                     l_start, l_end, l_exs = bs, be, list(exs)
                     idx += 1
                 else:
                     cur_end = be
                     cur_exs = list(exs)
+                    cur_has_pg = has_pg
                     j = idx + 1
                     while j < len(atomic):
-                        ns, ne, nexs, ncomp = atomic[j]
+                        ns, ne, nexs, ncomp, nhas_pg = atomic[j]
                         if ncomp:
                             break
                         gap = ns - cur_end
@@ -331,7 +418,8 @@ def load_sample_loci(sample_id, genome_path, bed_path, cds_path, organelle):
                             len2 = ne - ns
                             can_cluster = (min(len1, len2) < 65) and (max(len1, len2) <= 200) and (gap <= min(3000, max_intron_gap))
                         else:
-                            can_cluster = (not has_gene_spans[key]) and (gap <= max_intron_gap)
+                            can_cluster = (not cur_has_pg) and (not nhas_pg) and (gap <= max_intron_gap)
+
 
                         if can_cluster:
                             cur_end = max(cur_end, ne)
@@ -363,33 +451,34 @@ def load_sample_loci(sample_id, genome_path, bed_path, cds_path, organelle):
                     "span_seq": span_seq,
                 })
 
+    loci = merge_origin_wrapped_loci(loci, genome_dict)
+    loci = collapse_trans_spliced_loci(loci, organelle, cds_info)
+
     present_keys = {loc["gene_key"] for loc in loci}
-    if os.path.exists(cds_path) and os.path.getsize(cds_path) > 0:
-        for rec in SeqIO.parse(cds_path, "fasta"):
-            m = re.search(r"gene=([^\s]+)", rec.description, re.IGNORECASE)
-            raw = m.group(1) if m else rec.id
-            key, disp = clean_gene_name(raw)
-            if key is None or key in present_keys:
-                continue
-            seq_s = str(rec.seq).upper()
-            loci.append({
-                "sample_id": sample_id,
-                "chrom": "cds_fallback",
-                "start": 0,
-                "end": len(seq_s),
-                "strand": "+",
-                "raw_key": key,
-                "raw_name": disp,
-                "gene_key": key,
-                "gene_name": disp,
-                "fclass": classify_feature(key, "cds"),
-                "exons": [(0, len(seq_s))],
-                "n_exons": 1,
-                "n_introns": 0,
-                "span_len": len(seq_s),
-                "spliced_seq": seq_s,
-                "span_seq": seq_s,
-            })
+    for key, info in cds_info.items():
+        if key in present_keys:
+            continue
+        seq_s = info["seq"]
+        n_ex = max(1, info["n_exons"])
+        loci.append({
+            "sample_id": sample_id,
+            "chrom": "cds_fallback",
+            "start": 0,
+            "end": len(seq_s),
+            "strand": "+",
+            "raw_key": key,
+            "raw_name": info["name"],
+            "gene_key": key,
+            "gene_name": info["name"],
+            "fclass": classify_feature(key, "cds"),
+            "exons": [(0, len(seq_s))],
+            "n_exons": n_ex,
+            "n_introns": max(0, n_ex - 1),
+            "span_len": len(seq_s),
+            "spliced_seq": seq_s,
+            "span_seq": seq_s,
+        })
+
 
     return loci, display_votes
 

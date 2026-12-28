@@ -152,8 +152,11 @@ default_ir_colors <- c(
   "SSC"      = "#59A14F",
   "IRa"      = "#E15759",
   "Junction" = "#8E44AD",
-  "No_IR"    = "#999999"
+  "No_IR"    = "#999999",
+  "Other"    = "#CCCCCC",
+  "NA"       = "#E5E5E5"
 )
+
 ir_cols <- load_module_colors(plot_colors, "ir", default_ir_colors)
 
 known_samples <- unique(c(names(ir_beds_map), if (nrow(ir_meta) > 0L) ir_meta$sample_id else character(0)))
@@ -220,7 +223,8 @@ if (mode == "ssr") {
   ann_dt <- rbindlist(all_rows, fill = TRUE)
   fwrite(ann_dt, out_ann, sep = "\t", na = "NA")
 
-  reg_order <- c("LSC", "IRb", "SSC", "IRa", "Junction", "No_IR")
+  reg_order <- c("LSC", "IRb", "SSC", "IRa", "Junction", "No_IR", "Other", "NA")
+
   sum_rows <- list()
 
   for (sid in sort(unique(ann_dt$sample_id))) {
@@ -328,10 +332,26 @@ if (mode == "repeats") {
 
   collapse_ir <- function(r) ifelse(r %in% c("IRa", "IRb"), "IR", r)
 
+  is_canonical_ir_pair <- function(s1, e1, s2, e2, reg_dt) {
+    n <- length(s1)
+    if (is.null(reg_dt) || nrow(reg_dt) == 0L) return(rep(FALSE, n))
+    irb <- reg_dt[region == "IRb"]
+    ira <- reg_dt[region == "IRa"]
+    if (nrow(irb) != 1L || nrow(ira) != 1L) return(rep(FALSE, n))
+    irb_len <- irb$end - irb$start + 1
+    ira_len <- ira$end - ira$start + 1
+    ov_1b <- pmax(0, pmin(e1, irb$end) - pmax(s1, irb$start) + 1)
+    ov_2a <- pmax(0, pmin(e2, ira$end) - pmax(s2, ira$start) + 1)
+    ov_1a <- pmax(0, pmin(e1, ira$end) - pmax(s1, ira$start) + 1)
+    ov_2b <- pmax(0, pmin(e2, irb$end) - pmax(s2, irb$start) + 1)
+    ((ov_1b / irb_len >= 0.80) & (ov_2a / ira_len >= 0.80)) |
+      ((ov_1a / ira_len >= 0.80) & (ov_2b / irb_len >= 0.80))
+  }
+
   make_region_pair <- function(r1, r2) {
     n <- length(r1)
     out <- character(n)
-    rank_map <- c("LSC" = 1L, "IR" = 2L, "SSC" = 3L, "Junction" = 4L, "No_IR" = 5L, "Other" = 6L)
+    rank_map <- c("LSC" = 1L, "IR" = 2L, "SSC" = 3L, "Junction" = 4L, "No_IR" = 5L, "Other" = 6L, "NA" = 7L)
     for (i in seq_len(n)) {
       a <- collapse_ir(r1[i])
       b <- collapse_ir(r2[i])
@@ -339,6 +359,8 @@ if (mode == "repeats") {
         out[i] <- "No_IR"
       } else if (a == "Junction" || b == "Junction") {
         out[i] <- "Junction"
+      } else if (a %in% c("Other", "NA") || b %in% c("Other", "NA")) {
+        out[i] <- "Other"
       } else {
         ra <- if (a %in% names(rank_map)) rank_map[a] else 9L
         rb <- if (b %in% names(rank_map)) rank_map[b] else 9L
@@ -347,6 +369,7 @@ if (mode == "repeats") {
     }
     out
   }
+
 
   all_rows <- list()
   for (f in feat_files) {
@@ -373,11 +396,19 @@ if (mode == "repeats") {
     e1 <- if (!is.null(c_e1)) suppressWarnings(as.numeric(dt[[c_e1]])) else (s1 + len_v - 1)
     e2 <- if (!is.null(c_e2)) suppressWarnings(as.numeric(dt[[c_e2]])) else (s2 + len_v - 1)
 
-    rep_type <- if (!is.null(c_typ)) trimws(as.character(dt[[c_typ]])) else rep("All", nrow(dt))
-
     reg_dt <- ir_beds_map[[sid]]
+    canon_ir_mask <- is_canonical_ir_pair(s1, e1, s2, e2, reg_dt)
+    if (any(canon_ir_mask)) {
+      dt <- dt[!canon_ir_mask]
+      s1 <- s1[!canon_ir_mask]; e1 <- e1[!canon_ir_mask]
+      s2 <- s2[!canon_ir_mask]; e2 <- e2[!canon_ir_mask]
+      if (nrow(dt) == 0L) next
+    }
+
+    rep_type <- if (!is.null(c_typ)) trimws(as.character(dt[[c_typ]])) else rep("All", nrow(dt))
     r1 <- assign_region(s1, e1, reg_dt)
     r2 <- assign_region(s2, e2, reg_dt)
+
 
     dt[, `:=`(
       sample_id        = sid,

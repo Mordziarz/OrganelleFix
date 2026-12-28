@@ -134,8 +134,12 @@ pA <- ggplot(df_wide_stats, aes(x = Ks, y = Ka, color = Functional_Category, siz
   theme(legend.position = "right")
 save_custom_plot(pA, paste0(organelle, "_kaks_scatter"), plot_format, plot_width, plot_height, plot_dpi)
 
-cat_counts <- table(df_wide_stats$Functional_Category)
-df_dense <- df_wide_stats %>% filter(Functional_Category %in% names(cat_counts[cat_counts >= 2L]))
+cat_stats <- df_wide_stats %>%
+  group_by(Functional_Category) %>%
+  summarise(n = n(), sd_v = sd(Ka_Ks, na.rm = TRUE), .groups = "drop") %>%
+  filter(n >= 2L & !is.na(sd_v) & sd_v > 0)
+df_dense <- df_wide_stats %>% filter(Functional_Category %in% cat_stats$Functional_Category)
+
 
 pB <- if (nrow(df_dense) >= 2L) {
   ggplot(df_dense, aes(x = Ka_Ks, y = Functional_Category, fill = Functional_Category)) +
@@ -203,25 +207,39 @@ save_custom_plot(pD, paste0(organelle, "_kaks_selection"), plot_format, plot_wid
 valid_groups <- unique(df_wide_stats$Comparison_Group[df_wide_stats$Comparison_Group != "Unassigned"])
 if (length(valid_groups) >= 2L) {
   stat_df <- df_wide_stats %>% filter(Comparison_Group %in% valid_groups)
-  grp_summary <- stat_df %>%
-    group_by(Comparison_Group) %>%
+  per_sample_kaks <- stat_df %>%
+    group_by(sample, Comparison_Group) %>%
     summarise(
-      n_comparisons = n(),
-      mean_kaks     = round(mean(Ka_Ks, na.rm = TRUE), 4),
-      sd_kaks       = round(sd(Ka_Ks, na.rm = TRUE), 4),
-      median_kaks   = round(median(Ka_Ks, na.rm = TRUE), 4),
+      n_genes     = n(),
+      median_kaks = median(Ka_Ks, na.rm = TRUE),
       .groups = "drop"
     )
 
-  test_res <- tryCatch({
-    if (length(valid_groups) == 2L) {
-      wt <- wilcox.test(Ka_Ks ~ Comparison_Group, data = stat_df, exact = FALSE)
-      list(method = "Wilcoxon rank-sum", statistic = unname(wt$statistic), p_value = wt$p.value)
-    } else {
-      kt <- kruskal.test(Ka_Ks ~ Comparison_Group, data = stat_df)
-      list(method = "Kruskal-Wallis", statistic = unname(kt$statistic), p_value = kt$p.value)
-    }
-  }, error = function(e) list(method = "NA", statistic = NA_real_, p_value = NA_real_))
+  grp_summary <- per_sample_kaks %>%
+    group_by(Comparison_Group) %>%
+    summarise(
+      n_samples          = n(),
+      n_gene_comparisons = sum(n_genes),
+      mean_kaks          = round(mean(median_kaks, na.rm = TRUE), 4),
+      sd_kaks            = round(sd(median_kaks, na.rm = TRUE), 4),
+      median_kaks        = round(median(median_kaks, na.rm = TRUE), 4),
+      .groups = "drop"
+    )
+
+  test_res <- if (nrow(per_sample_kaks) >= 4L) {
+    tryCatch({
+      if (length(valid_groups) == 2L) {
+        wt <- wilcox.test(median_kaks ~ Comparison_Group, data = per_sample_kaks, exact = FALSE)
+        list(method = "Wilcoxon rank-sum (per-sample medians)", statistic = unname(wt$statistic), p_value = wt$p.value)
+      } else {
+        kt <- kruskal.test(median_kaks ~ Comparison_Group, data = per_sample_kaks)
+        list(method = "Kruskal-Wallis (per-sample medians)", statistic = unname(kt$statistic), p_value = kt$p.value)
+      }
+    }, error = function(e) list(method = "NA", statistic = NA_real_, p_value = NA_real_))
+  } else {
+    list(method = "Insufficient samples (n < 4)", statistic = NA_real_, p_value = NA_real_)
+  }
+
 
   grp_summary$test_method    <- test_res$method
   grp_summary$test_statistic <- round(as.numeric(test_res$statistic), 4)

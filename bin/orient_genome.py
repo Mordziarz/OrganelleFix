@@ -127,8 +127,10 @@ def find_orientation(query_seq, ref_seq, anchor_len, min_identity, min_hit_len, 
                     "ref_qstart": "NA",
                 }
 
-            valid.sort(key=lambda h: (h["qstart"], -h["bitscore"]))
-            best = valid[0]
+            top_score = max(h["bitscore"] for h in valid)
+            near_top = [h for h in valid if h["bitscore"] >= top_score * 0.75]
+            best = min(near_top, key=lambda h: (h["qstart"], -h["bitscore"]))
+
 
         rev_comp = best["sstart"] > best["send"]
         if not rev_comp:

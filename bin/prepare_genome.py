@@ -241,13 +241,13 @@ def clean_gene_key(name):
 
 
 def is_valid_file(path):
-    return (
-        path
-        and path != "None"
-        and os.path.exists(path)
-        and "NO_" not in os.path.basename(path)
-        and os.path.getsize(path) > 0
-    )
+    if not path or path == "None":
+        return False
+    bn = os.path.basename(path)
+    if bn.startswith(("NO_FASTA_", "NO_GBK_", "NO_BED_")):
+        return False
+    return os.path.isfile(path) and os.path.getsize(path) > 0
+
 
 
 def standardize_contig_ids(records, sample_id, organelle):

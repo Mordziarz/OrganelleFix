@@ -219,9 +219,35 @@ def main():
                     "Polish sequence over coding region to improve translation and Ka/Ks accuracy."
                 )
 
-            prot = str(Seq(seq_str).translate(table=args.genetic_code))
-            int_stops = prot[:-1].count("*") if len(prot) > 1 else 0
+            try:
+                prot = str(Seq(seq_str).translate(table=args.genetic_code))
+                int_stops = prot[:-1].count("*") if len(prot) > 1 else 0
+                ambig_stop_codons = 0
+            except Exception:
+                int_stops = 0
+                ambig_stop_codons = 0
+                for ci in range(0, len(seq_str) - 3, 3):
+                    cod = seq_str[ci:ci + 3]
+                    if cod in STOP_CODONS:
+                        int_stops += 1
+                    elif any(b not in "ACGT" for b in cod):
+                        try:
+                            if str(Seq(cod).translate(table=args.genetic_code)) == "*":
+                                int_stops += 1
+                        except Exception:
+                            ambig_stop_codons += 1
             internal_stops = str(int_stops)
+
+            if ambig_stop_codons > 0:
+                if status != "ERROR":
+                    status = "WARNING"
+                add_issue(
+                    issues, args.sample_id, args.organelle, args.group, gene,
+                    "WARNING", "cds_ambiguous_stop_codon",
+                    f"CDS '{rec.id}' contains {ambig_stop_codons} ambiguous IUPAC codon(s) that may translate to a stop codon.",
+                    "Resolve ambiguous base(s) in the CDS before translation-based analyses."
+                )
+
 
             if int_stops > 0:
                 status = "ERROR"

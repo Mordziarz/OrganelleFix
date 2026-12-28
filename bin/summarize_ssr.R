@@ -92,8 +92,8 @@ fwrite(full_ssr_table, paste0(organelle, "_ssr_summary.csv"), sep = ",")
 fwrite(per_sample_dt,  paste0(organelle, "_ssr_counts_per_sample.tsv"), sep = "\t")
 
 valid_groups <- unique(per_sample_dt$Comparison_Group[per_sample_dt$Comparison_Group != "Unassigned"])
-if (length(valid_groups) >= 2L && nrow(per_sample_dt) >= 4L) {
-  stat_dt <- per_sample_dt[Comparison_Group %in% valid_groups]
+stat_dt <- per_sample_dt[Comparison_Group %in% valid_groups]
+if (length(valid_groups) >= 2L && nrow(stat_dt) >= 4L) {
   grp_summary <- stat_dt[, .(
     n_samples   = .N,
     mean_ssrs   = round(mean(Total_SSRs), 2),

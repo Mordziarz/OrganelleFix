@@ -107,6 +107,10 @@ workflow {
             }
 
             def sample_id = row.sample_id.trim()
+            if (sample_id =~ /[\s,\/\\]/) {
+                error "Invalid sample_id '${sample_id}': must not contain whitespace, commas, or path separators."
+            }
+
             def organelle = row.organelle.trim().toLowerCase()
             if (!(organelle in ['plastome', 'mitogenome'])) {
                 error "Invalid organelle '${row.organelle}' for sample '${sample_id}'. Expected 'plastome' or 'mitogenome'."
@@ -149,10 +153,17 @@ workflow {
                 ch_ref_pt = Channel.value(ref_pt_file)
             } else {
                 ch_ref_pt = ch_pt_raw
-                    .filter { meta, genome, cds, bed -> meta.sample_id == orient_pt }
-                    .map { meta, genome, cds, bed -> genome }
-                    .ifEmpty { error "Orientation reference '${orient_pt}' not found as a file or as a plastome sample_id." }
+                    .toList()
+                    .flatMap { items ->
+                        if (items.isEmpty()) return []
+                        def match = items.find { it[0].sample_id == orient_pt }
+                        if (!match) {
+                            error "Orientation reference '${orient_pt}' not found as a file or as a plastome sample_id."
+                        }
+                        return [match[1]]
+                    }
                     .first()
+
             }
 
             ch_to_orient = ch_to_orient.mix(ch_pt_raw.combine(ch_ref_pt))
