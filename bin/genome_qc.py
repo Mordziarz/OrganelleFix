@@ -56,7 +56,6 @@ def main():
     args = parse_args()
     issues = []
 
-    # --- 1. Assembly QC ---
     genome_records = list(SeqIO.parse(args.genome, "fasta")) if os.path.exists(args.genome) else []
     contig_lengths = {rec.id: len(rec.seq) for rec in genome_records}
     num_contigs = len(genome_records)

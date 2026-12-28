@@ -327,11 +327,10 @@ def collect_junction_window_genes(sample_id, genes, junction_name, left_end, rig
     if not genes:
         return []
 
-    cut0 = right_start - 1  # 0-based boundary cut point
+    cut0 = right_start - 1
     origin_merged_names = set()
     entries = []
 
-    # Merge origin-spanning genes if junction sits at genome wrap (genome_len | 1)
     if left_end == genome_len and right_start == 1:
         at_end = {g["name"]: g for g in genes if g["end"] == genome_len}
         at_start = {g["name"]: g for g in genes if g["start"] == 1}
@@ -415,7 +414,6 @@ def collect_junction_window_genes(sample_id, genes, junction_name, left_end, rig
             "in_window": "TRUE" if in_win else "FALSE",
         })
 
-    # Keep all in-window genes + ensure closest left and right flanking gene are always included
     selected = [e for e in entries if e["in_window"] == "TRUE"]
     selected_keys = {(e["gene"], e["rel_start"], e["rel_end"]) for e in selected}
 

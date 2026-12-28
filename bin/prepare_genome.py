@@ -330,7 +330,6 @@ def standardize_bed_rows(raw_rows):
 
         cleaned.append([chrom, start, end, cname, ftype, st])
 
-    # Reconstruct exons when BED had a full gene span + explicit 'intron' row(s) but no exon rows
     if explicit_introns:
         extra_exons = []
         by_gene_key = defaultdict(list)
@@ -357,7 +356,6 @@ def standardize_bed_rows(raw_rows):
                         extra_exons.append([ch, es, ee, row[3], spec_type, st])
         cleaned.extend(extra_exons)
 
-    # Reconcile bare tRNA annotations (e.g. trnP) overlapping trnP-UGG on same contig
     ac_trnas = defaultdict(list)
     for row in cleaned:
         nm = row[3]
@@ -373,10 +371,8 @@ def standardize_bed_rows(raw_rows):
                     row[3] = target_nm
                     break
 
-    # Collapse overlapping duplicate 'gene' spans before checking parent/child exon nesting
     cleaned = merge_overlapping_gene_spans(cleaned)
 
-    # Enforce consistent parent ('gene') vs nested disjoint exons ('CDS'/'tRNA'/'rRNA')
     by_gene = defaultdict(list)
     for idx, row in enumerate(cleaned):
         by_gene[(row[0], row[3].lower(), row[5])].append(idx)
@@ -449,7 +445,6 @@ def main():
         for record in records:
             chrom = id_map[record.id]
 
-            # Pass 1: enrich tRNA/rRNA names with /anticodon, /product, /note and propagate to 'gene'
             locus_to_ncrna = {}
             coord_to_ncrna = {}
             for feat in record.features:
@@ -470,7 +465,6 @@ def main():
                         locus_to_ncrna[ltag] = nc_name
                     coord_to_ncrna[(int(feat.location.start), int(feat.location.end))] = nc_name
 
-            # Pass 2: emit features and extract CDS
             for feat in record.features:
                 if feat.type not in ("gene", "CDS", "tRNA", "rRNA"):
                     continue

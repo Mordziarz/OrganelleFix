@@ -97,7 +97,6 @@ grid_h <- min(22, max(plot_height, n_rows * 3.5 + 1.6))
 
 legend_guide <- guides(color = guide_legend(nrow = 2, byrow = TRUE, override.aes = list(size = 2.6, alpha = 1)))
 
-# 1. ENC-plot (ENC vs GC3s + Wright 1990 expected curve)
 s_seq <- seq(0.01, 0.99, length.out = 200)
 wright_df <- data.frame(
   gc3s = s_seq,
@@ -140,7 +139,6 @@ p_enc <- ggplot(dt, aes(x = gc3s, y = enc)) +
 
 save_custom_plot(p_enc, paste0(organelle, "_enc_plot"), plot_format, grid_w, grid_h, plot_dpi)
 
-# 2. Neutrality plot (GC12 vs GC3 + OLS regression)
 reg_labels <- list()
 for (sp in samples_uniq) {
   sub <- dt[sample_id == sp & !is.na(gc3) & !is.na(gc12)]
@@ -203,7 +201,6 @@ p_neut <- ggplot(dt, aes(x = gc3, y = gc12)) +
 
 save_custom_plot(p_neut, paste0(organelle, "_neutrality_plot"), plot_format, grid_w, grid_h, plot_dpi)
 
-# 3. PR2-bias plot (A3/(A3+T3) vs G3/(G3+C3) on 4-fold degenerate codons)
 pr2_dt <- dt[!is.na(pr2_a3_at3) & !is.na(pr2_g3_gc3)]
 if (nrow(pr2_dt) > 0L) {
   pr2_means <- pr2_dt[, .(
@@ -251,7 +248,6 @@ if (nrow(pr2_dt) > 0L) {
   save_custom_plot(p_pr2, paste0(organelle, "_pr2_bias_plot"), plot_format, grid_w, grid_h, plot_dpi)
 }
 
-# 4. ENC ratio distribution across samples
 use_facets <- length(unique(dt$Comparison_Group[dt$Comparison_Group != "Unassigned"])) >= 2L
 p_ratio <- ggplot(dt, aes(x = sample_id, y = enc_ratio)) +
   geom_hline(yintercept = 0, linetype = "dashed", color = unname(cb_cols["curve"]), linewidth = 0.55) +
