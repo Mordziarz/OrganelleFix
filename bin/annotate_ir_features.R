@@ -84,7 +84,7 @@ for (bf in bed_files) {
   )
   if (nrow(bdt) > 0L && ncol(bdt) >= 4L) {
     ir_beds_map[[sid]] <- data.table(
-      start  = as.numeric(bdt$V2) + 1, 
+      start  = as.numeric(bdt$V2) + 1,
       end    = as.numeric(bdt$V3),
       region = trimws(as.character(bdt$V4))
     )
@@ -103,14 +103,14 @@ find_col <- function(nms, patterns) {
 }
 
 infer_sample_id <- function(dt, filepath, known_samples) {
-  sc <- find_col(names(dt), c("^sample_id$", "^sample$", "^species$", "^genome$"))
+  sc <- find_col(names(dt), c("^sample_id$", "^sample$", "^species$", "^genome$", "^sequence$"))
   if (!is.null(sc)) {
     val <- trimws(as.character(dt[[sc]][1L]))
     if (!is.na(val) && nzchar(val)) {
-      val_clean <- sub("_(plastome|mitogenome)$", "", val, ignore.case = TRUE)
+      val_clean <- sub("_(plastome|mitogenome)(_contig[0-9]+)?$", "", val, ignore.case = TRUE)
       if (val_clean %in% known_samples) return(val_clean)
       if (val %in% known_samples) return(val)
-      return(val_clean)
+      if (length(known_samples) == 0L) return(val_clean)
     }
   }
   bn <- basename(filepath)
@@ -146,13 +146,35 @@ assign_region <- function(s_vec, e_vec, reg_dt) {
   out
 }
 
+is_canonical_ir_pair <- function(s1, e1, s2, e2, reg_dt) {
+  n <- length(s1)
+  if (is.null(reg_dt) || nrow(reg_dt) == 0L) return(rep(FALSE, n))
+  irb <- reg_dt[region == "IRb"]
+  ira <- reg_dt[region == "IRa"]
+  if (nrow(irb) != 1L || nrow(ira) != 1L) return(rep(FALSE, n))
+
+  irb_len <- irb$end - irb$start + 1
+  ira_len <- ira$end - ira$start + 1
+
+  ov_1b <- pmax(0, pmin(e1, irb$end) - pmax(s1, irb$start) + 1)
+  ov_2a <- pmax(0, pmin(e2, ira$end) - pmax(s2, ira$start) + 1)
+  ov_1a <- pmax(0, pmin(e1, ira$end) - pmax(s1, ira$start) + 1)
+  ov_2b <- pmax(0, pmin(e2, irb$end) - pmax(s2, irb$start) + 1)
+
+  match_ba <- (ov_1b / irb_len >= 0.80) & (ov_2a / ira_len >= 0.80)
+  match_ab <- (ov_1a / ira_len >= 0.80) & (ov_2b / irb_len >= 0.80)
+  match_ba | match_ab
+}
+
 default_ir_colors <- c(
   "LSC"      = "#4E79A7",
   "IRb"      = "#F28E2B",
   "SSC"      = "#59A14F",
   "IRa"      = "#E15759",
   "Junction" = "#8E44AD",
-  "No_IR"    = "#999999"
+  "No_IR"    = "#999999",
+  "Other"    = "#CCCCCC",
+  "NA"       = "#E5E5E5"
 )
 ir_cols <- load_module_colors(plot_colors, "ir", default_ir_colors)
 
@@ -220,7 +242,7 @@ if (mode == "ssr") {
   ann_dt <- rbindlist(all_rows, fill = TRUE)
   fwrite(ann_dt, out_ann, sep = "\t", na = "NA")
 
-  reg_order <- c("LSC", "IRb", "SSC", "IRa", "Junction", "No_IR")
+  reg_order <- c("LSC", "IRb", "SSC", "IRa", "Junction", "No_IR", "Other", "NA")
   sum_rows <- list()
 
   for (sid in sort(unique(ann_dt$sample_id))) {
@@ -331,7 +353,7 @@ if (mode == "repeats") {
   make_region_pair <- function(r1, r2) {
     n <- length(r1)
     out <- character(n)
-    rank_map <- c("LSC" = 1L, "IR" = 2L, "SSC" = 3L, "Junction" = 4L, "No_IR" = 5L, "Other" = 6L)
+    rank_map <- c("LSC" = 1L, "IR" = 2L, "SSC" = 3L, "Junction" = 4L, "No_IR" = 5L, "Other" = 6L, "NA" = 7L)
     for (i in seq_len(n)) {
       a <- collapse_ir(r1[i])
       b <- collapse_ir(r2[i])
@@ -339,6 +361,8 @@ if (mode == "repeats") {
         out[i] <- "No_IR"
       } else if (a == "Junction" || b == "Junction") {
         out[i] <- "Junction"
+      } else if (a %in% c("Other", "NA") || b %in% c("Other", "NA")) {
+        out[i] <- "Other"
       } else {
         ra <- if (a %in% names(rank_map)) rank_map[a] else 9L
         rb <- if (b %in% names(rank_map)) rank_map[b] else 9L
@@ -349,6 +373,8 @@ if (mode == "repeats") {
   }
 
   all_rows <- list()
+  dropped_ir_total <- 0L
+
   for (f in feat_files) {
     if (file.info(f)$size == 0) next
     dt <- tryCatch(fread(f, data.table = TRUE, showProgress = FALSE), error = function(e) data.table())
@@ -373,9 +399,18 @@ if (mode == "repeats") {
     e1 <- if (!is.null(c_e1)) suppressWarnings(as.numeric(dt[[c_e1]])) else (s1 + len_v - 1)
     e2 <- if (!is.null(c_e2)) suppressWarnings(as.numeric(dt[[c_e2]])) else (s2 + len_v - 1)
 
-    rep_type <- if (!is.null(c_typ)) trimws(as.character(dt[[c_typ]])) else rep("All", nrow(dt))
-
     reg_dt <- ir_beds_map[[sid]]
+
+    canon_ir_mask <- is_canonical_ir_pair(s1, e1, s2, e2, reg_dt)
+    if (any(canon_ir_mask)) {
+      dropped_ir_total <- dropped_ir_total + sum(canon_ir_mask)
+      dt <- dt[!canon_ir_mask]
+      s1 <- s1[!canon_ir_mask]; e1 <- e1[!canon_ir_mask]
+      s2 <- s2[!canon_ir_mask]; e2 <- e2[!canon_ir_mask]
+      if (nrow(dt) == 0L) next
+    }
+
+    rep_type <- if (!is.null(c_typ)) trimws(as.character(dt[[c_typ]])) else rep("All", nrow(dt))
     r1 <- assign_region(s1, e1, reg_dt)
     r2 <- assign_region(s2, e2, reg_dt)
 
@@ -393,7 +428,7 @@ if (mode == "repeats") {
   if (length(all_rows) == 0L) {
     fwrite(data.table(sample_id = character(), Region_Pair = character()), out_ann, sep = "\t")
     fwrite(data.table(sample_id = character(), Region_Pair = character(), count = integer()), out_sum, sep = "\t")
-    cat("[REPEATS_IR] No plastome repeat rows found.\n")
+    cat("[REPEATS_IR] No plastome dispersed repeat rows found.\n")
     quit(save = "no", status = 0)
   }
 
@@ -452,7 +487,7 @@ if (mode == "repeats") {
       geom_col(width = 0.7) +
       facet_wrap(~ sample_id, scales = "free_y") +
       scale_fill_manual(values = rep_cols, drop = TRUE) +
-      labs(title = "", x = "Plastome Region Pair", y = "Repeat Count", fill = "Repeat Type") +
+      labs(title = "", x = "Plastome Region Pair", y = "Dispersed Repeat Count", fill = "Repeat Type") +
       theme_bw(base_size = 10) +
       theme(
         strip.text      = element_text(face = "italic"),
@@ -463,5 +498,6 @@ if (mode == "repeats") {
     save_custom_plot(p_rtype, "plastome_repeats_ir_by_type", plot_format, max(plot_width, 10), plot_height, plot_dpi)
   }
 
-  cat(sprintf("[REPEATS_IR] Annotated %d plastome repeats across %d samples.\n", nrow(ann_dt), length(unique(ann_dt$sample_id))))
+  cat(sprintf("[REPEATS_IR] Annotated %d plastome dispersed repeats across %d samples (%d canonical IR pairs excluded).\n",
+              nrow(ann_dt), length(unique(ann_dt$sample_id)), dropped_ir_total))
 }

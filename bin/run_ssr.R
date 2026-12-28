@@ -48,7 +48,8 @@ empty_ssr_dt <- function() {
 analyze_ssr_fast <- function(fasta_path, min_reps) {
   lines <- readLines(fasta_path, warn = FALSE)
   header_indices <- grep("^>", lines)
-  if (length(header_indices) == 0L) return(empty_ssr_dt()[, !"Gene_Context"])
+  n_seqs <- length(header_indices)
+  if (n_seqs == 0L) return(list(dt = empty_ssr_dt()[, !"Gene_Context"], n_seqs = 0L))
 
   class_names <- c("Mono", "Di", "Tri", "Tetra", "Penta", "Hexa")
   all_results <- list()
@@ -56,7 +57,7 @@ analyze_ssr_fast <- function(fasta_path, min_reps) {
 
   for (h in seq_along(header_indices)) {
     start_idx <- header_indices[h]
-    end_idx   <- if (h < length(header_indices)) header_indices[h + 1L] - 1L else length(lines)
+    end_idx   <- if (h < n_seqs) header_indices[h + 1L] - 1L else length(lines)
     if (start_idx >= end_idx) next
 
     raw_id   <- sub("^>", "", lines[start_idx])
@@ -102,7 +103,7 @@ analyze_ssr_fast <- function(fasta_path, min_reps) {
     }
   }
 
-  if (res_idx == 0L) return(empty_ssr_dt()[, !"Gene_Context"])
+  if (res_idx == 0L) return(list(dt = empty_ssr_dt()[, !"Gene_Context"], n_seqs = n_seqs))
 
   dt <- rbindlist(all_results)
   setorder(dt, ID, -Len, Motif_Len, Start)
@@ -117,16 +118,18 @@ analyze_ssr_fast <- function(fasta_path, min_reps) {
     ends   <- sub_dt$End
 
     keep_flags <- logical(n_rows)
-    kept_s <- integer(0)
-    kept_e <- integer(0)
+    kept_s <- integer(n_rows)
+    kept_e <- integer(n_rows)
+    n_kept <- 0L
 
     for (i in seq_len(n_rows)) {
       s_i <- starts[i]
       e_i <- ends[i]
-      if (length(kept_s) == 0L || !any(kept_s <= e_i & kept_e >= s_i)) {
+      if (n_kept == 0L || !any(kept_s[seq_len(n_kept)] <= e_i & kept_e[seq_len(n_kept)] >= s_i)) {
+        n_kept <- n_kept + 1L
         keep_flags[i] <- TRUE
-        kept_s <- c(kept_s, s_i)
-        kept_e <- c(kept_e, e_i)
+        kept_s[n_kept] <- s_i
+        kept_e[n_kept] <- e_i
       }
     }
 
@@ -137,13 +140,15 @@ analyze_ssr_fast <- function(fasta_path, min_reps) {
   final_dt <- rbindlist(kept_list)
   setorder(final_dt, ID, Start)
   final_dt[, Motif_Len := NULL]
-  final_dt
+  list(dt = final_dt, n_seqs = n_seqs)
 }
 
 cat(sprintf("[SSR] Analyzing sample %s (thresholds: %s)...\n",
             sample_id, paste(names(min_reps), min_reps, sep = "=", collapse = ", ")))
 
-ssr_results <- analyze_ssr_fast(fasta_file, min_reps)
+ssr_obj      <- analyze_ssr_fast(fasta_file, min_reps)
+ssr_results  <- ssr_obj$dt
+n_fasta_seqs <- ssr_obj$n_seqs
 
 if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && file.info(gff_file)$size > 0) {
   bed_dt <- tryCatch(
@@ -163,19 +168,31 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
     gff_genes <- data.table(ID = character(), Name = character(), Type = character(), start = numeric(), end = numeric())
   }
 
-  get_gene_context <- function(start_pos, end_pos, seq_ids, gff_subset) {
+  get_gene_context_chr <- function(start_pos, end_pos, chr_genes) {
     res <- character(length(start_pos))
-    if (nrow(gff_subset) == 0L) return(rep("Not Provided", length(start_pos)))
+    if (nrow(chr_genes) == 0L) return(rep("Not Provided", length(start_pos)))
+
+    exonic_dt      <- chr_genes[tolower(Type) %in% c("cds", "trna", "rrna")]
+    gene_dt        <- chr_genes[tolower(Type) == "gene"]
+    exon_names_low <- unique(tolower(exonic_dt$Name))
+
+    # Build flanking gene table: all 'gene' spans PLUS orphan CDS/tRNA/rRNA without a parent 'gene' row
+    if (nrow(gene_dt) > 0L) {
+      if (nrow(exonic_dt) > 0L) {
+        is_orphan <- vapply(seq_len(nrow(exonic_dt)), function(k) {
+          !any(gene_dt$start <= exonic_dt$start[k] & gene_dt$end >= exonic_dt$end[k])
+        }, logical(1L))
+        flank_dt <- rbindlist(list(gene_dt, exonic_dt[is_orphan]), use.names = TRUE, fill = TRUE)
+      } else {
+        flank_dt <- gene_dt
+      }
+    } else {
+      flank_dt <- chr_genes
+    }
 
     for (i in seq_along(start_pos)) {
       s <- min(start_pos[i], end_pos[i])
       e <- max(start_pos[i], end_pos[i])
-      chr_genes <- gff_subset[ID == as.character(seq_ids[i])]
-      if (nrow(chr_genes) == 0L) chr_genes <- gff_subset
-
-      exonic_dt <- chr_genes[tolower(Type) %in% c("cds", "trna", "rrna")]
-      gene_dt   <- chr_genes[tolower(Type) == "gene"]
-      flank_dt  <- if (nrow(gene_dt) > 0L) gene_dt else chr_genes
 
       ov_ex <- if (nrow(exonic_dt) > 0L) exonic_dt[start <= e & end >= s] else exonic_dt
       if (nrow(ov_ex) > 0L) {
@@ -185,7 +202,7 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
 
       ov_gn <- if (nrow(gene_dt) > 0L) gene_dt[start <= e & end >= s] else chr_genes[start <= e & end >= s]
       if (nrow(ov_gn) > 0L) {
-        lbl <- if (nrow(exonic_dt) > 0L) paste0(ov_gn$Name, " (Intron)") else ov_gn$Name
+        lbl <- ifelse(tolower(ov_gn$Name) %in% exon_names_low, paste0(ov_gn$Name, " (Intron)"), ov_gn$Name)
         res[i] <- paste(unique(lbl), collapse = ", ")
         next
       }
@@ -199,7 +216,14 @@ if (nrow(ssr_results) > 0L && !is.null(gff_file) && file.exists(gff_file) && fil
     res
   }
 
-  ssr_results[, Gene_Context := get_gene_context(Start, End, ID, gff_genes)]
+  allow_single_fallback <- (n_fasta_seqs == 1L && uniqueN(gff_genes$ID) == 1L)
+  ssr_results[, Gene_Context := "Not Provided"]
+  for (seq_id in unique(ssr_results$ID)) {
+    chr_genes <- gff_genes[ID == seq_id]
+    if (nrow(chr_genes) == 0L && allow_single_fallback) chr_genes <- gff_genes
+    rows_idx <- which(ssr_results$ID == seq_id)
+    ssr_results[rows_idx, Gene_Context := get_gene_context_chr(Start, End, chr_genes)]
+  }
 } else if (nrow(ssr_results) > 0L) {
   ssr_results[, Gene_Context := "Not Provided"]
 } else {
