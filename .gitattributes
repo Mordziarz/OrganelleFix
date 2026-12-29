@@ -1,6 +1,9 @@
 *.R linguist-detectable=false
 *.r linguist-detectable=false
 *.py linguist-detectable=false
+*.sh linguist-detectable=false
+*.html linguist-detectable=false
+conf/*.config linguist-language=Nextflow
 
 *.nf linguist-language=Nextflow
 nextflow.config linguist-language=Nextflow
